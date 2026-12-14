@@ -51,7 +51,8 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 - [ ] **Refit the model's constants to OTT 1.37** with the harness. The upward slope and the mid band's downward ratio are off systematically by 0.2–0.5 dB. Keep the 1.3.1 constants available for comparison.
 - [x] **Reference comparison harness.** Static transfer curves, OTTer vs. a reference implementation, with median, max and p95 error.
   - Measured absolute gain error against the independent Faust transcription at 48 kHz, 42 points across three solo bands and two Depth settings. Median 0.02047 dB, nearest-rank p95 0.06646 dB, maximum 0.11429 dB. The OTT 1.37 refit above still needs a separate owner-side comparison.
-- [ ] **Crossover measurements.** Magnitude, phase, group delay and reconstruction at several sample rates.
+- [x] **Crossover measurements.** Magnitude, phase, group delay and reconstruction at several sample rates.
+  - Measured [54 cases](measurements/crossover.txt) via --crossover. At 48 kHz and default cutoffs, sum group delay is 42.6458 ms HQ, 10.6458 ms Lite and 0.0054 to 6.3322 ms Classic across probes. Classic has zero reported latency but rotates phase.
 - [x] **Latency.** Actual vs. reported, for every mode. *Tested:* impulse peak = reported latency at 44.1/48/88.2/96/176.4/192 kHz × HQ/Lite/Classic, block 480, dynamics on (HQ 2047 @48k, 8190 @192k; Lite 511/2046; Classic 0).
 - [ ] **Meters.** Show real DSP state.
 - [ ] **Real-time safety.** Review `processBlock`.

@@ -172,6 +172,7 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sr = sampleRate;
     maxBlock = jmax (16, samplesPerBlock);
 
+    rebuildCrossoverNow();
     const dsp::ProcessSpec spec { sr, (uint32) maxBlock, 2 };
     for (int m = 0; m < 2; ++m)
     {
@@ -207,8 +208,6 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     autoCoef = (float) std::exp (-1.0 / (1.0 * sr)); // ~1 s RMS window
     msDry = msOut = 0.0f;
     lastMode = -1;
-
-    rebuildCrossoverNow();
     updateReportedLatency();
 }
 

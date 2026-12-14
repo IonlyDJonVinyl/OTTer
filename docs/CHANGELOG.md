@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added impulse, band and sum response tests at six rates and three cutoff pairs. Prepare installs initial FIRs before processing so offline renders start with the correct split.
 - Added median, p95 and maximum gain error to the static Classic vs Faust regression. Classic warm-up still processes all 60 blocks without waiting for unused FIRs.
 - **Scalable window.**
   - Drag the corner, or let the host resize it, from 60 % to 250 %. The aspect ratio is fixed and follows the Nerd Zone.

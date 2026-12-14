@@ -2,6 +2,10 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "../Source/PluginProcessor.h"
 
+#include <array>
+#include <complex>
+#include <limits>
+
 using namespace juce;
 using namespace otter;
 
@@ -50,7 +54,7 @@ static AudioBuffer<float> run (OTTerProcessor& p, const AudioBuffer<float>& in, 
     return out;
 }
 
-// Let the convolution engines pick up their freshly designed kernels.
+// Settle parameter ramps and envelope history. Initial kernels are ready at prepareToPlay.
 static void warmUp (OTTerProcessor& p)
 {
     AudioBuffer<float> silence (2, 512);
@@ -59,8 +63,6 @@ static void warmUp (OTTerProcessor& p)
     {
         silence.clear();
         p.processBlock (silence, midi);
-        if ((int) p.apvts.getRawParameterValue (pid::mode)->load() != classic)
-            Thread::sleep (10);
     }
 }
 
@@ -434,6 +436,193 @@ static void modelChecks()
 
 namespace vsott { int run (const StringArray& args); }
 
+using CrossoverResponse = std::array<std::complex<double>, numBands + 1>;
+
+static CrossoverResponse classicTransfer (double omega, double rate, double low, double high)
+{
+    auto split = [omega, rate] (double cutoff)
+    {
+        const std::complex<double> s { 0.0, std::tan (omega / 2.0) / std::tan (kPi * cutoff / rate) };
+        const auto s2 = s * s;
+        const auto butterworth = 1.0 + std::sqrt (2.0) * s + s2;
+        const auto lowpass = 1.0 / (butterworth * butterworth);
+        return std::array<std::complex<double>, 2> { lowpass, s2 * s2 * lowpass };
+    };
+    const auto first = split (low);
+    const auto second = split (high);
+    const auto secondAllpass = second[0] + second[1];
+    return { first[0] * secondAllpass, first[1] * second[0], first[1] * second[1],
+             (first[0] + first[1]) * secondAllpass };
+}
+
+static void crossoverChecks()
+{
+    constexpr int block = 480;
+    constexpr float amplitude = 0.25f;
+    constexpr int sum = numBands;
+    constexpr double radToDeg = 180.0 / kPi;
+    constexpr std::array<const char*, 3> modeNames { "HQ", "Lite", "Classic" };
+    constexpr std::array<const char*, numBands + 1> responseNames { "L", "M", "H", "sum" };
+    constexpr std::array<std::array<float, 2>, 3> positions {{
+        { 88.3f, 2500.0f }, { 125.0f, 420.0f }, { 450.0f, 8000.0f }
+    }};
+
+    auto dB = [] (double gain) { return 20.0 * std::log10 (std::max (gain, 1.0e-10)); };
+
+    for (double rate : { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 })
+    for (const auto& position : positions)
+    for (int mode : { (int) linearHQ, (int) linearLite, (int) classic })
+    {
+        const bool fir = mode != classic;
+        OTTerProcessor p;
+        neutral (p);
+        setP (p, pid::mode, (float) mode);
+        setP (p, pid::xlow, position[0]);
+        setP (p, pid::xhigh, position[1]);
+        p.prepareToPlay (rate, block);
+        const int latency = p.getLatencySamples();
+        const double low = p.apvts.getRawParameterValue (pid::xlow)->load();
+        const double high = p.apvts.getRawParameterValue (pid::xhigh)->load();
+
+        // Capture every solo and the unsoloed sum independently. The leading block
+        // gives processBlock time to select the mode before the impulse arrives.
+        const int tail = (int) std::ceil (rate * 0.12);
+        AudioBuffer<float> in (2, block + tail);
+        in.clear();
+        in.setSample (0, block, amplitude);
+        in.setSample (1, block, -amplitude);
+        std::array<AudioBuffer<float>, numBands + 1> outputs;
+        for (int response = 0; response <= sum; ++response)
+        {
+            for (int band = 0; band < numBands; ++band)
+                setP (p, bandId (band, pid::solo), response == band ? 1.0f : 0.0f);
+            outputs[(size_t) response] = run (p, in, block);
+        }
+
+        double addError = 0.0, impulseError = 0.0;
+        bool finite = true;
+        for (int channel = 0; channel < 2; ++channel)
+            for (int n = 0; n < in.getNumSamples(); ++n)
+            {
+                double recombined = 0.0;
+                for (int b = 0; b < numBands; ++b)
+                {
+                    const double v = outputs[(size_t) b].getSample (channel, n) / amplitude;
+                    finite = finite && std::isfinite (v);
+                    recombined += v;
+                }
+                const double actual = outputs[sum].getSample (channel, n) / amplitude;
+                finite = finite && std::isfinite (actual);
+                addError = std::max (addError, std::abs (actual - recombined));
+                if (fir)
+                {
+                    const double ideal = n == block + latency ? (channel == 0 ? 1.0 : -1.0) : 0.0;
+                    impulseError = std::max (impulseError, std::abs (actual - ideal));
+                }
+            }
+
+        std::array<const float*, numBands + 1> impulse {};
+        for (int b = 0; b <= sum; ++b)
+            impulse[(size_t) b] = outputs[(size_t) b].getReadPointer (0, block);
+
+        double sumRipple = 0.0, referenceError = 0.0, phaseError = 0.0, delayError = 0.0;
+        double minDelay = std::numeric_limits<double>::infinity(), maxDelay = -minDelay;
+        bool handoff = true;
+        String edges;
+
+        auto measure = [&] (double hz, int edge)
+        {
+            const double omega = 2.0 * kPi * hz / rate;
+            const auto step = std::polar (1.0, -omega);
+            std::complex<double> phasor { 1.0, 0.0 };
+            CrossoverResponse response {}, moment {};
+            for (int n = 0; n < tail; ++n)
+            {
+                for (int b = 0; b <= sum; ++b)
+                {
+                    const auto term = phasor * (impulse[(size_t) b][n] / (double) amplitude);
+                    response[(size_t) b] += term;
+                    moment[(size_t) b] += n * 1.0 * term;
+                }
+                phasor *= step;
+            }
+
+            const auto expected = fir ? CrossoverResponse {} : classicTransfer (omega, rate, low, high);
+            const double delta = 2.0 * kPi * 0.05 / rate;
+            const auto before = fir ? CrossoverResponse {} : classicTransfer (omega - delta, rate, low, high);
+            const auto after = fir ? CrossoverResponse {} : classicTransfer (omega + delta, rate, low, high);
+            if (edge >= 0)
+                edges << "; " << String (hz, 1) << " Hz [";
+            for (size_t b = 0; b < response.size(); ++b)
+            {
+                const auto actual = response[b];
+                const double gain = std::abs (actual);
+                if (! fir)
+                    referenceError = std::max (referenceError, std::abs (actual - expected[b]));
+                if (gain < 0.0316228) // Phase and group delay are meaningful above -30 dB.
+                    continue;
+
+                // H'(omega) = -j times the first moment of h[n]. This yields group
+                // delay at the exact probe frequency without unwrapping FFT bins.
+                const double delay = std::real (moment[b] / actual);
+                const auto phaseRef = fir ? std::polar (1.0, -omega * latency) : expected[b];
+                const double delayRef = fir ? latency : -std::arg (after[b] * std::conj (before[b])) / (2.0 * delta);
+                phaseError = std::max (phaseError, std::abs (std::arg (actual * std::conj (phaseRef))) * radToDeg);
+                delayError = std::max (delayError, std::abs (delay - delayRef));
+                if (b == sum)
+                {
+                    minDelay = std::min (minDelay, delay);
+                    maxDelay = std::max (maxDelay, delay);
+                }
+                if (edge >= 0)
+                    edges << responseNames[b] << " " << String (dB (gain), 2) << " dB/"
+                          << String (std::arg (actual) * radToDeg, 1) << " deg/"
+                          << String (1000.0 * delay / rate, 3) << " ms ";
+            }
+
+            if (edge >= 0)
+            {
+                const auto i = (size_t) edge;
+                if (fir)
+                    handoff = handoff && std::abs (std::abs (response[i]) - 0.5) < 0.07
+                                      && std::abs (std::abs (response[i + 1]) - 0.5) < 0.07
+                                      && std::abs (response[edge == 0 ? 2 : 0]) < 0.001;
+                edges << "]";
+            }
+            sumRipple = std::max (sumRipple, std::abs (dB (std::abs (response[sum]))));
+            return response;
+        };
+
+        const double top = std::min (20000.0, rate * 0.45);
+        for (int point = 0; point <= 60; ++point)
+            measure (20.0 * std::pow (top / 20.0, point / 60.0), -1);
+        measure (low, 0);
+        measure (high, 1);
+        if (fir)
+        {
+            const auto lowBand = measure (20.0, -1);
+            const auto midBand = measure (std::sqrt (low * high), -1);
+            const auto highBand = measure (top, -1);
+            handoff = handoff && std::abs (lowBand[0]) > 0.9
+                              && std::abs (midBand[1]) > 0.95
+                              && std::abs (highBand[2]) > 0.99;
+        }
+
+        const bool shape = fir ? (handoff && impulseError < 1.0e-5) : (referenceError < 1.0e-4);
+        const int expectedLatency = fir ? (tapsForMode (mode, rate) - 1) / 2 : 0;
+        String detail;
+        detail << "sum ripple " << String (sumRipple, 6) << " dB, sum delay "
+               << String (1000.0 * minDelay / rate, 4) << " to " << String (1000.0 * maxDelay / rate, 4)
+               << " ms, solo sum residual " << String (dB (addError), 1) << " dB rel. impulse, "
+               << (fir ? "aligned dry residual " : "LR4 complex residual ")
+               << String (dB (fir ? impulseError : referenceError), 1) << " dB, max phase/delay error "
+               << String (phaseError, 5) << " deg/" << String (delayError, 5) << " samples" << edges;
+        check (finite && shape && latency == expectedLatency && addError < 1.0e-6
+                      && sumRipple < 0.001 && phaseError < 0.1 && delayError < 0.15,
+               String ("crossover ") + modeNames[(size_t) mode] + " @ " + String (rate, 0) + " Hz", detail);
+    }
+}
+
 int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI init;
@@ -456,6 +645,13 @@ int main (int argc, char** argv)
     }
     if (argc >= 4 && String (argv[1]) == "--vs-ott")
         return vsott::run ({ argv[2], argv[3] });
+
+    if (argc == 2 && String (argv[1]) == "--crossover")
+    {
+        crossoverChecks();
+        std::cout << (failures == 0 ? "ALL PASSED" : String (failures) + " FAILED") << std::endl;
+        return failures == 0 ? 0 : 1;
+    }
 
     const double sr = 48000.0;
     const int len = (int) sr * 2;
@@ -635,6 +831,7 @@ int main (int argc, char** argv)
         check (w2 == 2 * 664 && h2 == 2 * 618, "UI scale is saved and restored", String (w2) + " x " + String (h2));
     }
 
+    crossoverChecks();
     modelChecks();
 
     std::cout << (failures == 0 ? "ALL PASSED" : String (failures) + " FAILED") << std::endl;
