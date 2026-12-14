@@ -54,9 +54,11 @@ OTTerEditor::OTTerEditor (OTTerProcessor& p)
 
     // --- main knobs ----------------------------------------------------------
     using Sz = LabeledKnob::Size;
-    depth    = std::make_unique<Knob> (s, pid::depth, "Depth", fmtPct, "Dry/wet. 100% is the full otter.", Sz::big);
-    time     = std::make_unique<Knob> (s, pid::time, "Time", fmtPct,
-                   "Scales every attack and release. 50% = as set, 0% = 10x faster, 100% = 10x slower.", Sz::big);
+    depth    = std::make_unique<Knob> (s, pid::depth, "Depth", fmtPct,
+                   "How much of the compression is applied: upward, downward and makeup together. Not a dry/wet mix.", Sz::big);
+    time     = std::make_unique<Knob> (s, pid::time, "Time",
+                   [] (double v) { return String (otter::timePercent ((float) v), 0) + " %"; },
+                   "Release time, as OTT's Time: 100 % is the default, 0-1000 %.", Sz::big);
     upward   = std::make_unique<Knob> (s, pid::upward, "Upward", fmtPct, "How hard quiet things get pulled up.", Sz::big);
     downward = std::make_unique<Knob> (s, pid::downward, "Downward", fmtPct, "How hard loud things get pushed down.", Sz::big);
     inGain   = std::make_unique<Knob> (s, pid::inGain, "In Gain", fmtDb, "Input level. More in, more otter.", Sz::big, true);

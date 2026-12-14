@@ -23,7 +23,7 @@ Status words:
 ## Code audit (inspection only, not yet measured)
 These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.cpp`. Each must be confirmed by a test before it is fixed.
 
-1. **Depth is a dry/wet crossfade** (`dry + depth·(wet − dry)`), but the brief requires Depth ≠ Mix.
+1. **Fixed in the OTT Model engine; Legacy keeps the old behaviour. Depth was a dry/wet crossfade** (`dry + depth·(wet − dry)`), but the brief requires Depth ≠ Mix.
    - In Classic mode the dry path is not phase-matched to the LR4/allpass-rotated wet path, so Depth below 100 % comb-filters around the crossovers.
 2. **The detector is a peak follower on max(|L|,|R|).** The reference uses stereo-linked mean-square detection.
 3. **The curve is fixed at 30:1 down and 3:1 up, with +30 dB maximum boost.** This is not derived from the reference.
@@ -38,8 +38,13 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 
 ## Next milestones (in order; see BRIEF.md phase 22)
 ### P0: correctness
-- [ ] **Phase 1.** Study the Faust `co.xfer_ott` reference, pin its revision and write `OTT_REFERENCE_ANALYSIS.md`.
-- [ ] **Faust-derived Classic engine.** Mean-square stereo-linked detection, reference curves, knees, Time→release and depth-dependent makeup. Classic must have no hidden enhancements.
+- [x] **Phase 1 (source study).** Faust `co.xfer_ott` studied and pinned at `c0af057`; licence MIT (see `THIRD_PARTY_NOTICES.md`). `OTT_REFERENCE_ANALYSIS.md` is written.
+- [x] **OTT Model engine** (`Source/dsp/OttModel.h`, parameter `engine`, default).
+  - Mean-square stereo-linked detection, the model's knees, cap, floor, Time→release law and depth-dependent makeup. No hidden enhancements.
+  - Old 1.0 states migrate to `Legacy (v1.0)`.
+  - *Tested:* the port matches an independent transcription of the Faust code within 0.01 dB (24 cases). The static curve through the whole plugin is within 0.12 dB of the model. The release is independent of sample rate (296.3 vs 296.5 ms).
+  - *Not yet measured against the real OTT.*
+- [ ] **Measure against the real OTT.** Xfer OTT.vst3 is installed on the dev machine; host it in a test harness and compare static curves and envelopes.
 - [ ] **Reference comparison harness.** Static transfer curves, OTTer vs. a reference implementation, with median, max and p95 error.
 - [ ] **Crossover measurements.** Magnitude, phase, group delay and reconstruction at several sample rates.
 - [ ] **Latency.** Actual vs. reported, for every mode.

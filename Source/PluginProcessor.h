@@ -3,6 +3,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <atomic>
 #include "dsp/Dsp.h"
+#include "dsp/OttModel.h"
 
 namespace otter
 {
@@ -21,6 +22,7 @@ namespace pid
     inline constexpr const char* autoGain = "autogain";
     inline constexpr const char* clip     = "clip";
     inline constexpr const char* delta    = "delta";
+    inline constexpr const char* engine   = "engine";   // added in state version 2
 
     // per band suffixes
     inline constexpr const char* thrDown = "thrdown";
@@ -40,6 +42,18 @@ inline const char* const bandNames[numBands] = { "LOW", "MID", "HIGH" };
 inline juce::String bandId (int band, const char* suffix) { return juce::String (bandKeys[band]) + "_" + suffix; }
 
 enum Mode { linearHQ = 0, linearLite = 1, classic = 2 };
+
+// Dynamics engine. ottModel = the measured OTT 1.3.1 model (default);
+// legacyV1 = OTTer 1.0's compressor, kept so projects saved with 1.0 sound the same.
+enum Engine { ottModel = 0, legacyV1 = 1 };
+
+// State version written by getStateInformation. 1 = OTTer 1.0 (no version tag).
+inline constexpr int stateVersion = 2;
+
+// The Time parameter (0-100, default 50) as OTT's Time in percent (0-1000 %, default 100 %):
+// linear 0-100 % on the lower half, exponential 100-1000 % on the upper half.
+float timePercent (float timeParam);
+float timeParamFromPercent (float percent);
 
 int tapsForMode (int mode, double sampleRate); // 0 for classic
 } // namespace otter
@@ -119,6 +133,7 @@ private:
     std::atomic<float>* pIn;    std::atomic<float>* pOut;
     std::atomic<float>* pMode;  std::atomic<float>* pXLow; std::atomic<float>* pXHigh;
     std::atomic<float>* pMS;    std::atomic<float>* pAuto; std::atomic<float>* pClip; std::atomic<float>* pDelta;
+    std::atomic<float>* pEngine;
 
     // Linear phase crossover: [mode index 0 = HQ, 1 = Lite]
     juce::dsp::ConvolutionMessageQueue convQueue { 256 };
@@ -129,6 +144,14 @@ private:
 
     otter::SimpleDelay dryDelay, wetDelay;
     otter::BandComp comps[otter::numBands];
+
+    // OTT model engine, with its parameters smoothed (applied in 32-sample steps)
+    otter::ottmodel::Band modelBands[otter::numBands];
+    struct ModelSmooth { juce::SmoothedValue<float> tu, td, up, down, gainDb; } modelSm[otter::numBands];
+    juce::SmoothedValue<float> modelDepth, modelUp, modelDown;
+    int lastEngine = -1;
+    void processModelBands (float* band[otter::numBands][2], int n, bool msMode, float* detDb, float* outPk);
+    void snapModelSmoothers();
 
     juce::AudioBuffer<float> dryBuf, wetBuf, bandBuf[otter::numBands];
     juce::SmoothedValue<float> inSm, outSm, depthSm, autoSm;

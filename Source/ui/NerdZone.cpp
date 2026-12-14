@@ -23,8 +23,8 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     const char* ids[4]  = { pid::upAmt, pid::downAmt, pid::attack, pid::release };
     const char* tips[4] = { "Upward depth for this band (times the big UPWARD knob).",
                             "Downward depth for this band (times the big DOWNWARD knob).",
-                            "Attack for this band (times TIME).",
-                            "Release for this band (times TIME)." };
+                            "Attack for this band.",
+                            "Release for this band at Time 100 % (TIME scales it)." };
     for (int b = 0; b < numBands; ++b)
         for (int k = 0; k < 4; ++k)
         {

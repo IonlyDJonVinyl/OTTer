@@ -15,11 +15,25 @@ int tapsForMode (int mode, double sampleRate)
     return n;
 }
 
+float timePercent (float t)
+{
+    t = jlimit (0.0f, 100.0f, t);
+    return t <= 50.0f ? 2.0f * t : 100.0f * std::pow (10.0f, (t - 50.0f) / 50.0f);
+}
+
+float timeParamFromPercent (float pct)
+{
+    pct = jlimit (0.0f, 1000.0f, pct);
+    return pct <= 100.0f ? 0.5f * pct : 50.0f + 50.0f * std::log10 (pct / 100.0f);
+}
+
+// Defaults are the OTT model's values (thresholds in dB of the band's mean square,
+// attack, and release at Time 100 %); band gains 0 dB because the model has its own makeup.
 struct BandDefaults { float thrDown, thrUp, att, rel, gain; };
-static constexpr BandDefaults bandDefaults[numBands] = {
-    { -32.0f, -40.0f, 15.0f, 180.0f, 3.0f },  // low
-    { -30.0f, -40.0f,  8.0f, 120.0f, 2.0f },  // mid
-    { -33.0f, -42.0f,  3.0f,  80.0f, 3.0f },  // high
+static const BandDefaults bandDefaults[numBands] = {
+    { -38.9f, -46.0f, 6.2f, 30.9f, 0.0f },   // low
+    { -34.8f, -46.6f, 6.0f, 30.9f, 0.0f },   // mid
+    { -41.7f, -47.4f, 9.7f, 10.4f, 0.0f },   // high
 };
 } // namespace otter
 
@@ -51,7 +65,11 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
     };
 
     layout.add (pct (pid::depth, "Depth", 100.0f));
-    layout.add (pct (pid::time, "Time", 50.0f));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid::time, 1 }, "Time",
+                    NormalisableRange<float> (0.0f, 100.0f, 0.1f), 50.0f,
+                    AudioParameterFloatAttributes()
+                        .withStringFromValueFunction ([] (float v, int) { return String (timePercent (v), 0) + " %"; })
+                        .withValueFromStringFunction ([] (const String& s) { return timeParamFromPercent (s.getFloatValue()); })));
     layout.add (pct (pid::upward, "Upward", 100.0f));
     layout.add (pct (pid::downward, "Downward", 100.0f));
     layout.add (dB (pid::inGain, "In Gain", -24.0f, 24.0f, 0.0f));
@@ -59,13 +77,15 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
 
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::mode, 1 }, "Crossover Mode",
                     StringArray { "Linear Phase HQ", "Linear Phase Lite", "Classic (0 latency)" }, 0));
-    layout.add (skewed (pid::xlow, "Crossover Low", 20.0f, 1000.0f, 150.0f, 88.0f, "Hz"));
+    layout.add (skewed (pid::xlow, "Crossover Low", 20.0f, 1000.0f, 150.0f, 88.3f, "Hz"));
     layout.add (skewed (pid::xhigh, "Crossover High", 300.0f, 16000.0f, 2500.0f, 2500.0f, "Hz"));
 
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::ms, 1 }, "Mid/Side", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::autoGain, 1 }, "Auto Gain", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::clip, 1 }, "Clipper", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::delta, 1 }, "Delta", false));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::engine, 2 }, "Dynamics Engine",
+                    StringArray { "OTT Model", "Legacy (v1.0)" }, 0));
 
     for (int b = 0; b < numBands; ++b)
     {
@@ -106,6 +126,7 @@ OTTerProcessor::OTTerProcessor()
     pAuto  = apvts.getRawParameterValue (pid::autoGain);
     pClip  = apvts.getRawParameterValue (pid::clip);
     pDelta = apvts.getRawParameterValue (pid::delta);
+    pEngine = apvts.getRawParameterValue (pid::engine);
 
     for (int b = 0; b < numBands; ++b)
     {
@@ -169,6 +190,14 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     wetBuf.setSize (2, maxBlock);
     for (auto& b : bandBuf) b.setSize (2, maxBlock);
     for (auto& c : comps) c.reset();
+    for (auto& c : modelBands) c.reset();
+    for (auto& m : modelSm)
+        for (auto* v : { &m.tu, &m.td, &m.up, &m.down, &m.gainDb })
+            v->reset (sr, 0.02);
+    for (auto* v : { &modelDepth, &modelUp, &modelDown })
+        v->reset (sr, 0.02);
+    snapModelSmoothers();
+    lastEngine = -1;
 
     inSm.reset (sr, 0.02);    inSm.setCurrentAndTargetValue (Decibels::decibelsToGain (pIn->load()));
     outSm.reset (sr, 0.02);   outSm.setCurrentAndTargetValue (Decibels::decibelsToGain (pOut->load()));
@@ -181,6 +210,82 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 
     rebuildCrossoverNow();
     updateReportedLatency();
+}
+
+void OTTerProcessor::snapModelSmoothers()
+{
+    using namespace otter;
+    modelDepth.setCurrentAndTargetValue (pDepth->load() * 0.01f);
+    modelUp.setCurrentAndTargetValue (pUp->load() * 0.01f);
+    modelDown.setCurrentAndTargetValue (pDown->load() * 0.01f);
+    for (int b = 0; b < numBands; ++b)
+    {
+        auto& p = bandP[b];
+        auto& m = modelSm[b];
+        m.tu.setCurrentAndTargetValue (p.thrUp->load());
+        m.td.setCurrentAndTargetValue (p.thrDown->load());
+        m.up.setCurrentAndTargetValue (p.upAmt->load() * 0.01f);
+        m.down.setCurrentAndTargetValue (p.downAmt->load() * 0.01f);
+        m.gainDb.setCurrentAndTargetValue (p.gain->load());
+    }
+}
+
+// The OTT model's band processing. Parameters are smoothed and applied in steps of
+// 32 samples (0.7 ms at 48 kHz); the envelope and gain run per sample.
+void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, bool msMode,
+                                        float* detDb, float* outPk)
+{
+    using namespace otter;
+    namespace om = otter::ottmodel;
+
+    modelDepth.setTargetValue (pDepth->load() * 0.01f);
+    modelUp.setTargetValue (pUp->load() * 0.01f);
+    modelDown.setTargetValue (pDown->load() * 0.01f);
+
+    const float tp = timePercent (pTime->load());
+    om::Band::Settings s[numBands];
+    for (int b = 0; b < numBands; ++b)
+    {
+        auto& p = bandP[b];
+        auto& m = modelSm[b];
+        m.tu.setTargetValue (p.thrUp->load());
+        m.td.setTargetValue (p.thrDown->load());
+        m.up.setTargetValue (p.upAmt->load() * 0.01f);
+        m.down.setTargetValue (p.downAmt->load() * 0.01f);
+        m.gainDb.setTargetValue (p.gain->load());
+
+        const double att = jmax (1.0e-5, p.attack->load() * 0.001);
+        const double rel = jmax (1.0e-4, p.release->load() * 0.001 * om::releaseFactor (b, tp));
+        s[b].ca = om::coef (att, sr);
+        s[b].cr = om::coef (rel, sr);
+        s[b].linked = ! msMode;
+        detDb[b] = -200.0f;
+        outPk[b] = 0.0f;
+    }
+
+    constexpr int step = 32;
+    for (int off = 0; off < n; off += step)
+    {
+        const int m = jmin (step, n - off);
+        const float d = jmax (0.0f, modelDepth.skip (m));
+        const float up = modelUp.skip (m), down = modelDown.skip (m);
+
+        for (int b = 0; b < numBands; ++b)
+        {
+            auto& ms = modelSm[b];
+            s[b].td = ms.td.skip (m);
+            s[b].tu = jmin (ms.tu.skip (m), s[b].td);
+            s[b].ups = d * up * ms.up.skip (m);
+            s[b].dns = jmin (1.0f, om::downShape (b, d) * om::downStrength (down * ms.down.skip (m)));
+            s[b].makeupDb = om::makeupShape (b, d) * om::bands[b].mk;
+            s[b].gain = om::Band::dbToGain (ms.gainDb.skip (m));
+
+            float det, pk;
+            modelBands[b].process (b, band[b][0] + off, band[b][1] + off, m, s[b], det, pk);
+            detDb[b] = jmax (detDb[b], det);
+            outPk[b] = jmax (outPk[b], pk);
+        }
+    }
 }
 
 void OTTerProcessor::getCrossoverFreqs (float& f1, float& f2) const
@@ -291,6 +396,7 @@ void OTTerProcessor::applyPreset (int index)
             setParam (pid::depth, 30.0f);
             setParam (pid::upward, 60.0f);
             setParam (pid::autoGain, 1.0f);
+            setParam (pid::outGain, -3.0f);
             break;
         case 3: // Glue Bus
             setParam (pid::depth, 25.0f);
@@ -304,7 +410,8 @@ void OTTerProcessor::applyPreset (int index)
             setParam (bandId (0, pid::upAmt), 0.0f);
             setParam (bandId (1, pid::upAmt), 40.0f);
             setParam (bandId (2, pid::thrUp), -50.0f);
-            setParam (bandId (2, pid::gain), 5.0f);
+            setParam (bandId (2, pid::gain), 2.0f);
+            setParam (pid::outGain, -4.0f);
             break;
         case 5: // Bass Enforcer
             setParam (pid::depth, 70.0f);
@@ -451,13 +558,38 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
     }
 
     // --- band compression --------------------------------------------------
-    const float timeMult = std::pow (10.0f, (pTime->load() - 50.0f) / 50.0f);
-    const float globalUp = pUp->load() * 0.01f, globalDown = pDown->load() * 0.01f;
+    const int engine = jlimit (0, 1, (int) pEngine->load());
+    if (engine != lastEngine)
+    {
+        lastEngine = engine;
+        for (auto& c : comps) c.reset();
+        for (auto& c : modelBands) c.reset();
+        snapModelSmoothers();
+        depthSm.setCurrentAndTargetValue (pDepth->load() * 0.01f);
+    }
 
     bool anySolo = false;
     for (auto& bp : bandP) anySolo = anySolo || bp.solo->load() > 0.5f;
 
     float bandOn[numBands];
+    for (int b = 0; b < numBands; ++b)
+        bandOn[b] = (! anySolo || bandP[b].solo->load() > 0.5f) ? 1.0f : 0.0f;
+
+    if (engine == ottModel)
+    {
+        float det[numBands], pk[numBands];
+        processModelBands (band, n, msMode, det, pk);
+        for (int b = 0; b < numBands; ++b)
+        {
+            storeMax (meters.bandDet[b], det[b]);
+            storeMax (meters.bandOut[b], Decibels::gainToDecibels (pk[b], -120.0f));
+        }
+    }
+    else
+    {
+    const float timeMult = std::pow (10.0f, (pTime->load() - 50.0f) / 50.0f);
+    const float globalUp = pUp->load() * 0.01f, globalDown = pDown->load() * 0.01f;
+
     for (int b = 0; b < numBands; ++b)
     {
         auto& bp = bandP[b];
@@ -477,11 +609,13 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
         comps[b].process (band[b][0], band[b][1], n, s, det, outPk);
         storeMax (meters.bandDet[b], det);
         storeMax (meters.bandOut[b], Decibels::gainToDecibels (outPk, -120.0f));
-
-        bandOn[b] = (! anySolo || bp.solo->load() > 0.5f) ? 1.0f : 0.0f;
+    }
     }
 
     // --- sum, decode, mix, auto gain, output -----------------------------
+    // Legacy v1 used Depth as a dry/wet crossfade; in the OTT model Depth acts inside
+    // the gain computer, so the wet signal is used as is.
+    const bool depthIsMix = engine == legacyV1;
     depthSm.setTargetValue (pDepth->load() * 0.01f);
     outSm.setTargetValue (Decibels::decibelsToGain (pOut->load()));
     const bool deltaOn = pDelta->load() > 0.5f;
@@ -501,7 +635,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
         float l = wl, r = wr;
         if (msMode) { l = wl + wr; r = wl - wr; }
 
-        const float d = depthSm.getNextValue();
+        const float d = depthIsMix ? depthSm.getNextValue() : 1.0f;
         float ol = dry[0][i] + d * (l - dry[0][i]);
         float orr = dry[1][i] + d * (r - dry[1][i]);
         if (deltaOn) { ol -= dry[0][i]; orr -= dry[1][i]; }
@@ -538,15 +672,27 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
 //==============================================================================
 void OTTerProcessor::getStateInformation (MemoryBlock& destData)
 {
-    if (auto xml = apvts.copyState().createXml())
+    auto state = apvts.copyState();
+    state.setProperty ("stateVersion", otter::stateVersion, nullptr);
+    if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
 
 void OTTerProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    if (auto xml = getXmlFromBinary (data, sizeInBytes))
-        if (xml->hasTagName (apvts.state.getType()))
-            apvts.replaceState (ValueTree::fromXml (*xml));
+    auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
+        return;
+
+    auto state = ValueTree::fromXml (*xml);
+    const int version = state.getProperty ("stateVersion", 1);
+    apvts.replaceState (state);
+
+    // Migration: OTTer 1.0 states have no version and no engine parameter. Keep them
+    // on the 1.0 compressor so saved projects sound as they did.
+    if (version < 2)
+        if (auto* p = apvts.getParameter (otter::pid::engine))
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) otter::legacyV1));
 }
 
 AudioProcessorEditor* OTTerProcessor::createEditor()

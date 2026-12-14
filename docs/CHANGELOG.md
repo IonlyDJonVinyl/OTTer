@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- **New default dynamics engine: "OTT Model".** An independent C++ implementation of the measured OTT 1.3.1 model from the Faust libraries (MIT).
+  - Changes in behaviour:
+    - mean-square stereo-linked detection, with the model's soft knees, upward cap and gain floor
+    - Depth scales the compression and its makeup instead of acting as dry/wet
+    - Time follows OTT's release law and shows as 0-1000 % (100 % default)
+  - **New parameter `engine`.**
+    - Projects saved with 1.0 load with `Legacy (v1.0)` and sound as before.
+    - New band defaults match the model: thresholds, attack, release, 0 dB band gains; the low crossover is 88.3 Hz.
+  - **Presets.** "Subtle Otter" and "Hi-hat Sizzle" got lower output gain to stay below 0 dBFS with the model's makeup.
+  - **New checks:** port fidelity, static curve through the plugin, no hidden noise-floor fade, release vs sample rate, state migration, Time text.
 - **Repo is GitHub-ready.**
   - Added `.gitignore` and `.gitattributes`; the mascot SVG is kept byte-identical.
   - JUCE 8.0.4 is now a submodule.

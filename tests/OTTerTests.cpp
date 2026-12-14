@@ -27,8 +27,11 @@ static void resetAll (OTTerProcessor& p)
             rp->setValueNotifyingHost (rp->getDefaultValue());
 }
 
+// Dynamics fully neutral on both engines: the OTT model still applies its
+// depth-dependent makeup with Upward and Downward at 0, so Depth goes to 0 too.
 static void neutral (OTTerProcessor& p)
 {
+    setP (p, pid::depth, 0.0f);
     setP (p, pid::upward, 0.0f);
     setP (p, pid::downward, 0.0f);
     for (int b = 0; b < numBands; ++b) setP (p, bandId (b, pid::gain), 0.0f);
@@ -172,6 +175,238 @@ static int renderSvgs (const StringArray& args)
     return 0;
 }
 
+//==============================================================================
+// Independent double-precision transcription of co.xfer_ott's band gain from
+// faustlibraries compressors.lib @ c0af057 (MIT, David Braun). Typed from the Faust
+// source, not from Source/dsp/OttModel.h, so it catches porting mistakes.
+struct FaustBandRef
+{
+    int K; double depth, time, upward, downward, thresh, sr;
+    double e = 0.0;
+
+    static double soft (double w, double z) { return std::max (z, 0.0) + w * std::log (1.0 + std::exp (0.0 - std::abs (z) / w)); }
+    static double bpf (double x, std::initializer_list<std::pair<double, double>> pts)
+    {
+        auto prev = *pts.begin();
+        if (x <= prev.first) return prev.second;
+        for (auto& pt : pts)
+        {
+            if (x <= pt.first) return prev.second + (pt.second - prev.second) * (x - prev.first) / (pt.first - prev.first);
+            prev = pt;
+        }
+        return prev.second;
+    }
+    double tr (double pct) const
+    {
+        if (K == 0) return bpf (pct, { { 0, 0.0100376 }, { 50, 0.0148167 }, { 100, 0.030877 } });
+        if (K == 1) return bpf (pct, { { 0, 0.0118089 }, { 50, 0.0174314 }, { 100, 0.030877 } });
+        return bpf (pct, { { 0, 0.00702632 }, { 50, 0.00702632 }, { 100, 0.0103717 } });
+    }
+    double gain (double l, double r)
+    {
+        const double tu[] = { -46.0171, -46.5885, -47.4393 }, wu[] = { 0.0552, 0.4509, 0.0338 };
+        const double su[] = { 0.74786, 0.75601, 0.74738 }, td[] = { -38.9401, -34.8204, -41.6879 };
+        const double wd[] = { 0.5, 0.530023, 0.5 }, mk[] = { 14.0348, 9.05203, 14.064 };
+        const double cu[] = { 35.901, 36.285, 35.872 }, gmin[] = { -26.26, -31.70, -25.95 };
+        const double ta[] = { 0.00621537, 0.006, 0.0096577 }, sh[] = { 23.009, 23.743, 24.021 };
+        const double mA[] = { 1.83819, 1.63851, 1.84440 }, mB[] = { -1.21424, -0.83224, -1.22723 }, mC[] = { 0.37606, 0.19373, 0.38284 };
+        const double dA[] = { 0.96509, 0.96161, 0.97286 }, dB[] = { 0.03154, 0.02205, 0.05778 }, dC[] = { 0.00337, 0.01634, -0.03064 };
+
+        const double tp = 100.0 * std::max (0.0, time);
+        const double trel = tr (std::min (100.0, tp)) * std::max (1.0, tp / 100.0);
+        const double ca = -std::expm1 (-1.0 / (std::max (1e-5, ta[K]) * sr));
+        const double cr = -std::expm1 (-1.0 / (std::max (1e-4, trel) * sr));
+        const double x2 = 0.5 * (l * l + r * r);
+        double en = e + (x2 > e ? ca : cr) * (x2 - e);
+        e = en * (en > 1e-30 ? 1.0 : 0.0);
+        const double E = 10.0 * std::log10 (std::max (e, 1e-20));
+        const double tsh = (thresh - 1.0) * sh[K];
+        const double d = depth;
+        const double mks = d * (mA[K] + d * (mB[K] + d * mC[K]));
+        const double ups = std::max (0.0, d) * std::max (0.0, upward);
+        const double fd = bpf (downward, { { 0, 0 }, { 0.2, 0.189716 }, { 0.4, 0.389364 }, { 0.6, 0.590038 },
+                                           { 0.8, 0.793116 }, { 1, 1 }, { 2, 2 } });
+        const double dns = std::min (1.0, d * (dA[K] + d * (dB[K] + d * dC[K])) * fd);
+        const double gdb = mks * mk[K] + std::min (cu[K], ups * su[K] * soft (wu[K], tu[K] + tsh - E))
+                         - dns * soft (wd[K], E - td[K] - tsh);
+        return std::pow (10.0, std::max (gmin[K], gdb) / 20.0);
+    }
+};
+
+// A test signal for one band: sine bursts at several levels with silences.
+static std::vector<float> levelSteps (double sr, double hz)
+{
+    const float levels[] = { -20.0f, -60.0f, 0.0f, -100.0f, -35.0f, -80.0f, -10.0f };
+    std::vector<float> x;
+    for (float db : levels)
+    {
+        const int n = (int) (0.3 * sr);
+        for (int i = 0; i < n; ++i)
+            x.push_back (std::pow (10.0f, db / 20.0f) * (float) std::sin (MathConstants<double>::twoPi * hz * (double) x.size() / sr));
+        for (int i = 0; i < n / 3; ++i) x.push_back (0.0f);
+    }
+    return x;
+}
+
+static void modelChecks()
+{
+    namespace om = otter::ottmodel;
+    std::cout << "OTT model engine" << std::endl;
+
+    // A. Port fidelity: OttModel.h vs the transcription, per sample, several settings.
+    struct Case { double depth, time, upward, downward, thresh; };
+    const Case cases[] = { { 1, 1, 1, 1, 1 }, { 0.5, 2.8, 0.7, 0.4, 1 }, { 0.25, 0.3, 1, 0.9, 1.4 }, { 1, 6.4, 0.3, 1, 0.6 } };
+    for (double sr : { 44100.0, 96000.0 })
+    for (const auto& c : cases)
+    for (int k = 0; k < 3; ++k)
+    {
+        FaustBandRef ref { k, c.depth, c.time, c.upward, c.downward, c.thresh, sr };
+        om::Band band;
+        om::Band::Settings s;
+        const auto& bc = om::bands[k];
+        const float d = (float) c.depth, tp = (float) (100.0 * c.time), sh = (float) ((c.thresh - 1.0) * bc.shiftPerUnit);
+        s.tu = bc.tu + sh; s.td = bc.td + sh;
+        s.ups = d * (float) c.upward;
+        s.dns = std::min (1.0f, om::downShape (k, d) * om::downStrength ((float) c.downward));
+        s.makeupDb = om::makeupShape (k, d) * bc.mk;
+        s.ca = om::coef (bc.ta, sr);
+        s.cr = om::coef (om::releaseSeconds (k, tp), sr);
+
+        const auto x = levelSteps (sr, k == 0 ? 50.0 : k == 1 ? 470.0 : 6000.0);
+        double worst = 0.0;
+        for (float v : x)
+        {
+            float l = v, r = 0.5f * v, det, pk;
+            const double g = ref.gain (v, 0.5 * v);
+            band.process (k, &l, &r, 1, s, det, pk);
+            if (std::abs (v) > 1e-7f)
+                worst = std::max (worst, std::abs (20.0 * std::log10 (std::abs (l / v)) - 20.0 * std::log10 (g)));
+        }
+        check (worst < 0.01, "port matches Faust co.xfer_ott, band " + String (k) + ", sr " + String (sr / 1000.0, 1)
+                                 + ", depth " + String (c.depth) + " time " + String (c.time),
+               "max " + String (worst, 5) + " dB");
+    }
+
+    // B. Static curve through the whole plugin (Classic crossover, band soloed):
+    //    steady sine gain vs the transcription on the same sine.
+    const double sr = 48000.0;
+    OTTerProcessor p;
+    p.prepareToPlay (sr, 512);
+    double worstStatic = 0.0;
+    String where;
+    for (int k = 0; k < 3; ++k)
+        for (float db : { -90.0f, -70.0f, -50.0f, -40.0f, -30.0f, -15.0f, -3.0f })
+            for (float depth : { 100.0f, 50.0f })
+            {
+                resetAll (p);
+                setP (p, pid::mode, (float) classic);
+                setP (p, pid::depth, depth);
+                setP (p, bandId (k, pid::solo), 1.0f);
+                p.updateReportedLatency();
+                warmUp (p);
+                const double hz = k == 0 ? 30.0 : k == 1 ? 470.0 : 9000.0;
+                const int n = (int) sr;
+                const auto in = sine (n, sr, hz, std::pow (10.0f, db / 20.0f));
+                const auto out = run (p, in);
+                FaustBandRef ref { k, depth / 100.0, 1, 1, 1, 1, sr };
+                double gsum = 0.0, xsum = 0.0;
+                for (int i = 0; i < n; ++i)
+                {
+                    const double x = in.getSample (0, i), g = ref.gain (x, x);
+                    if (i >= n / 2) { gsum += g * g * x * x; xsum += x * x; }
+                }
+                const double expectDb = 10.0 * std::log10 (gsum / xsum);
+                const double gotDb = rmsDb (out, n / 2, n / 2) - rmsDb (in, n / 2, n / 2);
+                if (std::abs (gotDb - expectDb) > worstStatic)
+                {
+                    worstStatic = std::abs (gotDb - expectDb);
+                    where = "band " + String (k) + " at " + String (db) + " dBFS, depth " + String (depth) + ": "
+                          + String (gotDb, 2) + " vs " + String (expectDb, 2) + " dB";
+                }
+            }
+    check (worstStatic < 0.3, "static curve through the plugin matches the model", "worst " + where);
+
+    // C. No hidden noise-floor fade in the model: a -100 dBFS tone gets the full
+    //    upward cap plus makeup (mid band: 36.285 + 9.052 dB).
+    {
+        resetAll (p);
+        setP (p, pid::mode, (float) classic);
+        setP (p, bandId (1, pid::solo), 1.0f);
+        warmUp (p);
+        const int n = (int) sr;
+        const auto in = sine (n, sr, 470.0, std::pow (10.0f, -100.0f / 20.0f)); // not Decibels:: (-100 dB = 0 there)
+        const auto out = run (p, in);
+        const float g = rmsDb (out, n / 2, n / 2) - rmsDb (in, n / 2, n / 2);
+        check (std::abs (g - 45.337f) < 0.3f, "quiet tone gets cap + makeup (no hidden floor)", String (g, 2) + " dB");
+    }
+
+    // D. Release in seconds: recovery after a level drop is the same at 44.1 / 96 kHz.
+    {
+        auto recoveryMs = [] (double rate)
+        {
+            OTTerProcessor q;
+            q.prepareToPlay (rate, 512);
+            setP (q, pid::mode, (float) classic);
+            setP (q, bandId (1, pid::solo), 1.0f);
+            warmUp (q);
+            const int n = (int) rate;
+            AudioBuffer<float> in (2, n);
+            for (int i = 0; i < n; ++i)
+            {
+                const float a = i < n / 2 ? 0.3f : 0.003f;
+                const float v = a * (float) std::sin (MathConstants<double>::twoPi * 470.0 * i / rate);
+                in.setSample (0, i, v); in.setSample (1, i, v);
+            }
+            const auto out = run (q, in);
+            // gain (out/in per 1 ms window) after the drop: find its dip (the crossover's
+            // ring-out of the loud tone fills the first few ms), then the time until it is
+            // within 1 dB of its new steady value.
+            const int w = (int) (rate / 1000.0);
+            auto gdbAt = [&] (int start) { return rmsDb (out, start, w) - rmsDb (in, start, w); };
+            const float g1 = gdbAt (n - 4 * w);
+            int tMin = n / 2;
+            for (int t = n / 2; t < n / 2 + (int) (0.1 * rate); t += w / 4)
+                if (gdbAt (t) < gdbAt (tMin)) tMin = t;
+            for (int t = tMin; t < n - w; t += w / 4)
+                if (gdbAt (t) >= g1 - 1.0f)
+                    return 1000.0 * (t - n / 2) / rate;
+            return -1.0;
+        };
+        const double a = recoveryMs (44100.0), b = recoveryMs (96000.0);
+        check (a > 0 && std::abs (a - b) / a < 0.1, "release independent of sample rate",
+               String (a, 1) + " ms @44.1k vs " + String (b, 1) + " ms @96k");
+    }
+
+    // E. State: a 1.0 project (no version, no engine) migrates to the legacy engine,
+    //    a new state round-trips on the model.
+    {
+        OTTerProcessor q;
+        auto old = q.apvts.copyState();
+        for (int i = old.getNumChildren(); --i >= 0;)
+            if (old.getChild (i).getProperty ("id").toString() == pid::engine)
+                old.removeChild (i, nullptr);
+        MemoryBlock mb;
+        AudioProcessor::copyXmlToBinary (*old.createXml(), mb);
+        q.setStateInformation (mb.getData(), (int) mb.getSize());
+        const int migrated = (int) q.apvts.getRawParameterValue (pid::engine)->load();
+
+        OTTerProcessor r;
+        MemoryBlock mb2;
+        r.getStateInformation (mb2);
+        q.setStateInformation (mb2.getData(), (int) mb2.getSize());
+        const int fresh = (int) q.apvts.getRawParameterValue (pid::engine)->load();
+        check (migrated == legacyV1 && fresh == ottModel, "state migration (1.0 -> legacy engine, v2 -> model)",
+               "1.0 state: " + String (migrated) + ", v2 state: " + String (fresh));
+    }
+
+    // F. Time knob speaks OTT: default 100 %, ends 0 % and 1000 %.
+    {
+        auto* t = p.apvts.getParameter (pid::time);
+        const String mid = t->getText (t->getDefaultValue(), 10), lo = t->getText (0.0f, 10), hi = t->getText (1.0f, 10);
+        check (mid == "100 %" && lo == "0 %" && hi == "1000 %", "Time text matches OTT", lo + " / " + mid + " / " + hi);
+    }
+}
+
 int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI init;
@@ -194,9 +429,12 @@ int main (int argc, char** argv)
 
     // 1. Neutral settings null against the delayed input -----------------------
     for (int mode : { (int) linearHQ, (int) linearLite })
+    for (int engine : { (int) ottModel, (int) legacyV1 })
     {
         resetAll (p);
         neutral (p);
+        setP (p, pid::engine, (float) engine);
+        if (engine == legacyV1) setP (p, pid::depth, 100.0f); // 1.0: up/down 0 alone is neutral
         setP (p, pid::mode, (float) mode);
         p.updateReportedLatency();
         warmUp (p);
@@ -205,7 +443,8 @@ int main (int argc, char** argv)
         const auto out = run (p, in);
         const float err = nullDb (in, out, lat);
         check (lat == (tapsForMode (mode, sr) - 1) / 2, String ("latency reported, mode ") + String (mode), String (lat) + " samples");
-        check (err < -100.0f, String ("neutral null test, mode ") + String (mode), String (err, 1) + " dB");
+        check (err < -100.0f, String ("neutral null test, mode ") + String (mode) + (engine == legacyV1 ? ", legacy" : ", model"),
+               String (err, 1) + " dB");
     }
 
     // 2. Depth 0 = delayed dry, even with heavy compression ---------------------
@@ -305,6 +544,8 @@ int main (int argc, char** argv)
         check (cooked == 100.0f && std::abs (back - 42.0f) < 0.01f, "certified otter mode restores",
                "cooked " + String (cooked) + ", back " + String (back));
     }
+
+    modelChecks();
 
     std::cout << (failures == 0 ? "ALL PASSED" : String (failures) + " FAILED") << std::endl;
     return failures == 0 ? 0 : 1;
