@@ -1,5 +1,6 @@
 #include "BandMeter.h"
 #include "../PluginProcessor.h"
+#include "Thresholds.h"
 
 using namespace juce;
 using namespace otter::theme;
@@ -13,7 +14,7 @@ BandMeter::BandMeter (AudioProcessorValueTreeState& state, int band)
     setTooltip (String::fromUTF8 ("Orange edge: downward threshold, everything above it gets pushed down.\n"
                                   "Teal edge: upward threshold, everything below it gets pulled up.\n"
                                   "Cyan line: upward gain; orange line: downward gain reduction. White marker: band output peak.\n"
-                                  "Legacy shows signed net dynamics gain. Drag thresholds; double-click to reset."));
+                                  "Legacy shows signed net dynamics gain. Drag the gap to move both thresholds. Shift for fine adjustment. Double-click to reset."));
 }
 
 void BandMeter::setLevels (float d, float o, float u, float dn)
@@ -54,9 +55,11 @@ void BandMeter::setDb (RangedAudioParameter* p, float db)
 int BandMeter::hitEdge (float x) const
 {
     const float dd = std::abs (x - xFor (valueOf (pDown)));
-    const float du = std::abs (x - xFor (valueOf (pUp)));
-    if (jmin (dd, du) > 8.0f) return 0;
-    return dd <= du ? 1 : 2;
+    const float du = std::abs (x - xFor (jmin (valueOf (pUp), valueOf (pDown))));
+    if (jmin (dd, du) <= 8.0f) return dd <= du ? 1 : 2;
+    const float up = xFor (juce::jmin (valueOf (pUp), valueOf (pDown)));
+    const float down = xFor (valueOf (pDown));
+    return x > up && x < down ? 3 : 0;
 }
 
 void BandMeter::paint (Graphics& g)
@@ -74,7 +77,7 @@ void BandMeter::paint (Graphics& g)
     g.reduceClipRegion (r.toNearestInt());
 
     const float xd = xFor (valueOf (pDown));
-    const float xu = xFor (valueOf (pUp));
+    const float xu = xFor (jmin (valueOf (pUp), valueOf (pDown)));
 
     // neutral zone between the thresholds
     g.setColour (Colour (0xff121417));
@@ -159,11 +162,11 @@ void BandMeter::paint (Graphics& g)
     drawEdge (xu, col::cyan.interpolatedWith (col::upZone, 0.25f), active == 2);
     drawEdge (xd, col::orange, active == 1);
 
-    if (active != 0)
+    if (active == 1 || active == 2)
     {
         const bool down = active == 1;
         const float x = down ? xd : xu;
-        const String txt = String (down ? valueOf (pDown) : valueOf (pUp), 1) + " dB";
+        const String txt = String (down ? valueOf (pDown) : jmin (valueOf (pUp), valueOf (pDown)), 1) + " dB";
         g.setFont (font (11.0f, Weight::semibold));
         const auto tag = Rectangle<float> (down ? x + 5.0f : x - 55.0f, r.getY() + 3.0f, 50.0f, 15.0f);
         g.setColour (col::wellDeep.withAlpha (0.85f));
@@ -190,24 +193,33 @@ void BandMeter::mouseDown (const MouseEvent& e)
         const float x = (float) e.x;
         dragging = std::abs (x - xFor (valueOf (pDown))) < std::abs (x - xFor (valueOf (pUp))) ? 1 : 2;
     }
+    dragDown = valueOf (pDown);
+    dragUp = jmin (valueOf (pUp), dragDown);
     pDown->beginChangeGesture();
     pUp->beginChangeGesture();
-    mouseDrag (e);
+    if (dragging != 3 && ! e.mods.isShiftDown()) mouseDrag (e);
 }
 
 void BandMeter::mouseDrag (const MouseEvent& e)
 {
     if (dragging == 0) return;
-    const float db = dbFor ((float) e.x);
-    if (dragging == 1)
+    const float delta = (float) e.getDistanceFromDragStartX() * (maxDb - minDb) / inner().getWidth()
+                      * (e.mods.isShiftDown() ? 0.1f : 1.0f);
+    if (dragging == 3)
     {
-        setDb (pDown, db);
-        if (valueOf (pUp) > db) setDb (pUp, db);
+        const auto pair = fitThresholds ((dragUp + dragDown) * 0.5f + delta, dragDown - dragUp);
+        if (pair.first > valueOf (pDown)) { setDb (pDown, pair.second); setDb (pUp, pair.first); }
+        else { setDb (pUp, pair.first); setDb (pDown, pair.second); }
+    }
+    else if (dragging == 1)
+    {
+        const float db = e.mods.isShiftDown() ? dragDown + delta : dbFor ((float) e.x);
+        setDb (pDown, jmax (dragUp, db));
     }
     else
     {
-        setDb (pUp, db);
-        if (valueOf (pDown) < db) setDb (pDown, db);
+        const float db = e.mods.isShiftDown() ? dragUp + delta : dbFor ((float) e.x);
+        setDb (pUp, jmin (dragDown, db));
     }
     repaint();
 }

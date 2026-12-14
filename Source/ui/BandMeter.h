@@ -23,7 +23,7 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
 
-    static constexpr float minDb = -78.0f, maxDb = 0.0f;
+    static constexpr float minDb = -80.0f, maxDb = 0.0f;
     static float xForDb (float db, juce::Rectangle<float> area);
 
 private:
@@ -38,6 +38,7 @@ private:
     juce::RangedAudioParameter* pUp;
     float det = -120.0f, out = -120.0f, peak = -120.0f;
     float up = 0.0f, down = 0.0f;
+    float dragUp = 0.0f, dragDown = 0.0f;
     int holdTicks = 0, dragging = 0, hover = 0;
 };
 } // namespace otter::ui

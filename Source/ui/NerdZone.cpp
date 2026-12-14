@@ -1,4 +1,5 @@
 #include "NerdZone.h"
+#include "Thresholds.h"
 #include "Layout.h"
 #include "../PluginProcessor.h"
 
@@ -58,6 +59,11 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     addToggle (3, 344, pid::autofreeze, "FREEZE AUTO GAIN", "Pause measurement and hold the current target.");
     addToggle (3, 398, pid::bypass, "INTERNAL BYPASS", "Return the original delayed input, overriding Delta, clipping and trims.");
     addToggle (3, 436, pid::legacydelta, "LEGACY DELTA", "Use the original Delta reference and gain order for older projects.");
+    page.addItem ("Thresholds", 4);
+    auto* thresholds = controls.add (new Thresholds (s));
+    thresholds->getProperties().set ("tab", 4);
+    thresholds->setBounds (14, 212, 288, 380);
+    addChildComponent (thresholds);
     refreshReadouts();
     showPage();
 }

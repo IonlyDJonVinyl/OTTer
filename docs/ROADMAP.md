@@ -69,7 +69,8 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
   - Tested Freeze, Learn, Learned and state recall. Learn integrates active blocks until switched to Learned. Freeze holds the target while the 300 ms ramp finishes.
 - [x] **True bypass, correct Delta.**
   - Tested internal and host bypass paths at all three latencies, ramps, Delta null and old Delta recall.
-- [ ] **Thresholds.** Independent thresholds plus gap.
+- [x] **Thresholds.** Independent thresholds plus gap.
+  - Gap writes both existing automated thresholds around their midpoint, with centre constrained to the legal ranges. Checked bounds and gap math. Shift gives fine dragging. Main meter double-click resets both thresholds.
 - [ ] **Stereo Link.**
 - [ ] **Per-band controls.** Dynamics bypass, branch bypass, mute.
 ### P2 / P3

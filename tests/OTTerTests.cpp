@@ -1,6 +1,7 @@
 // Offline checks for OTTer's DSP. Run: OTTerTests.exe  (exit code 0 = all passed)
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "../Source/PluginProcessor.h"
+#include "../Source/ui/Thresholds.h"
 
 #include <array>
 #include <complex>
@@ -848,6 +849,19 @@ static void persistenceChecks()
            String (frozenAfter, 2) + " dB frozen, " + String (learnedAfter, 2) + " dB learned");
 }
 
+static void thresholdChecks()
+{
+    using otter::ui::fitThresholds;
+    const auto normal = fitThresholds (-35.0f, 20.0f);
+    const auto upper = fitThresholds (20.0f, 20.0f);
+    const auto lower = fitThresholds (-100.0f, 20.0f);
+    const auto widest = fitThresholds (-30.0f, 100.0f);
+    check (normal.first == -45.0f && normal.second == -25.0f, "threshold gap preserves centre", "20 dB gap");
+    check (upper.first == -20.0f && upper.second == 0.0f && lower.first == -80.0f && lower.second == -60.0f,
+           "threshold gap respects both ranges", "centre clamped");
+    check (widest.first == -80.0f && widest.second == 0.0f, "threshold gap clamps to range", "80 dB maximum");
+}
+
 namespace vsott { int run (const StringArray& args); }
 
 using CrossoverResponse = std::array<std::complex<double>, numBands + 1>;
@@ -1332,6 +1346,7 @@ int main (int argc, char** argv)
     }
 
     modelChecks();
+    thresholdChecks();
     persistenceChecks();
     bypassAndDeltaChecks();
     autoGainChecks();
