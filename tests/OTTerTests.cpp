@@ -59,7 +59,8 @@ static void warmUp (OTTerProcessor& p)
     {
         silence.clear();
         p.processBlock (silence, midi);
-        Thread::sleep (10);
+        if ((int) p.apvts.getRawParameterValue (pid::mode)->load() != classic)
+            Thread::sleep (10);
     }
 }
 
@@ -308,6 +309,7 @@ static void modelChecks()
     const double sr = 48000.0;
     OTTerProcessor p;
     p.prepareToPlay (sr, 512);
+    std::vector<double> errors;
     double worstStatic = 0.0;
     String where;
     for (int k = 0; k < 3; ++k)
@@ -333,6 +335,7 @@ static void modelChecks()
                 }
                 const double expectDb = 10.0 * std::log10 (gsum / xsum);
                 const double gotDb = rmsDb (out, n / 2, n / 2) - rmsDb (in, n / 2, n / 2);
+                errors.push_back (std::abs (gotDb - expectDb));
                 if (std::abs (gotDb - expectDb) > worstStatic)
                 {
                     worstStatic = std::abs (gotDb - expectDb);
@@ -340,6 +343,12 @@ static void modelChecks()
                           + String (gotDb, 2) + " vs " + String (expectDb, 2) + " dB";
                 }
             }
+    std::sort (errors.begin(), errors.end());
+    const auto median = (errors[20] + errors[21]) * 0.5;
+    const auto p95 = errors[39]; // nearest rank, ceil (0.95 * 42)
+    check (errors.size() == 42 && median < 0.1 && p95 < 0.2 && std::isfinite (errors.back()),
+           "Classic vs independent Faust transcription, 42 static gains",
+           "median " + String (median, 5) + ", p95 " + String (p95, 5) + ", max " + String (errors.back(), 5) + " dB");
     check (worstStatic < 0.3, "static curve through the plugin matches the model", "worst " + where);
 
     // C. No hidden noise-floor fade in the model: a -100 dBFS tone gets the full
