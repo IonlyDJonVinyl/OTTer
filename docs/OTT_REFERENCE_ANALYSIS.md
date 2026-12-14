@@ -135,18 +135,18 @@ States from OTTer 1.0 carry no `stateVersion`, and they load with `Legacy (v1.0)
 | Release vs sample rate: recovery after a 40 dB drop | 296.3 ms @ 44.1 kHz, 296.5 ms @ 96 kHz | measured |
 | 1.0 state → Legacy engine; v2 state → Model | passes | tested |
 
-### Not done yet
-- **OTTer vs. the real OTT.** Xfer OTT.vst3 (FL Studio's plug-in folder) is on the development machine. The next milestone hosts it in `OTTerTests` and compares:
-  - static curves per band (one band active, as the model was fitted)
-  - envelopes on bursts and steps
-  - Time and Depth settings
-  - with median / p95 / max error reported.
+### OTTer vs. the real OTT (measured)
+- **Harness.** `OTTerTests --vs-ott <OTT.vst3> <dir>` hosts Xfer OTT (version 1.37 here, reporting 2 samples of latency) next to OTTer: OTT Model engine, Classic crossover. Full results: `measurements/vs-ott-1.37.md`.
+- **Static curves.** One band active, 19 levels, 7 settings: median 0.26, p95 0.94, max 1.97 dB. The maximum is at Time 640 %, the model's known weak spot.
+- **Envelopes.** 50 ms windows, all bands, burst test at default: median 0.20, p95 0.59 dB, level +0.18 dB.
+- **What this supports.** These are measurements, not a claim of parity. The errors are systematic (upward slope; mid band downward ratio), and OTT 1.37 differs from the 1.3.1 the model was fitted on.
 
-  Until then, **no claim of parity with OTT is made**; only parity with the published model (whose own accuracy is quoted above, not measured here).
+### Not done yet
 - **Listening (auditioned):** none yet.
+- **More sample rates against OTT.** OTT's own release is sample-rate dependent.
 
 ## 6. Proposed next corrections
-1. **Real-OTT measurement harness** (above).
+1. **Refit to OTT 1.37** with the harness (upward slope, mid downward ratio, long-Time release).
 2. **Upward/Downward above 100 %.** Add new parameters for OTT's 0–200 % range, or a scale switch, without changing the existing IDs.
 3. **Branch bypass per band** (`bypUp*`, `bypDn*`), and mute versus dynamics bypass (brief phase 9).
 4. **Crossover default.** Linear Phase HQ is still the default mode. For an OTT-like default the Classic crossover may be the better choice (0 latency, the model's topology). This is to be decided after measurement.

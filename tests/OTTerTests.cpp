@@ -407,6 +407,8 @@ static void modelChecks()
     }
 }
 
+namespace vsott { int run (const StringArray& args); }
+
 int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI init;
@@ -418,6 +420,8 @@ int main (int argc, char** argv)
     }
     if (argc >= 3 && String (argv[1]) == "--shot")
         return screenshot (argv[2], argc >= 4 && String (argv[3]) == "--nerd");
+    if (argc >= 4 && String (argv[1]) == "--vs-ott")
+        return vsott::run ({ argv[2], argv[3] });
 
     const double sr = 48000.0;
     const int len = (int) sr * 2;

@@ -52,8 +52,10 @@ target_link_libraries(OTTer
 
 # ---- tests --------------------------------------------------------------
 juce_add_console_app(OTTerTests PRODUCT_NAME "OTTerTests")
-target_sources(OTTerTests PRIVATE tests/OTTerTests.cpp ${OTTER_SOURCES})
-target_compile_definitions(OTTerTests PRIVATE ${OTTER_DEFS} JUCE_MODAL_LOOPS_PERMITTED=1 OTTER_DEV_ASSETS=1)
+target_sources(OTTerTests PRIVATE tests/OTTerTests.cpp tests/VsOtt.cpp ${OTTER_SOURCES})
+# JUCE_PLUGINHOST_VST3: the test tool can host a reference plug-in for measurements (tests/VsOtt.cpp)
+target_compile_definitions(OTTerTests PRIVATE ${OTTER_DEFS} JUCE_MODAL_LOOPS_PERMITTED=1 OTTER_DEV_ASSETS=1
+                                              JUCE_PLUGINHOST_VST3=1)
 if (MSVC)
     target_compile_options(OTTerTests PRIVATE /utf-8)
 endif()

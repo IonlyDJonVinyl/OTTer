@@ -43,8 +43,11 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
   - Mean-square stereo-linked detection, the model's knees, cap, floor, Time→release law and depth-dependent makeup. No hidden enhancements.
   - Old 1.0 states migrate to `Legacy (v1.0)`.
   - *Tested:* the port matches an independent transcription of the Faust code within 0.01 dB (24 cases). The static curve through the whole plugin is within 0.12 dB of the model. The release is independent of sample rate (296.3 vs 296.5 ms).
-  - *Not yet measured against the real OTT.*
-- [ ] **Measure against the real OTT.** Xfer OTT.vst3 is installed on the dev machine; host it in a test harness and compare static curves and envelopes.
+  - *Measured* against the real OTT 1.37: see below.
+- [x] **Measure against the real OTT.** `OTTerTests --vs-ott <OTT.vst3> <dir>` hosts the real OTT (1.37 on the dev machine) and compares. Results: `docs/measurements/vs-ott-1.37.md`.
+  - *Measured,* static curves: median 0.26, p95 0.94, max 1.97 dB.
+  - *Measured,* burst-test envelope at default: median 0.20 dB, level +0.18 dB.
+- [ ] **Refit the model's constants to OTT 1.37** with the harness. The upward slope and the mid band's downward ratio are off systematically by 0.2–0.5 dB. Keep the 1.3.1 constants available for comparison.
 - [ ] **Reference comparison harness.** Static transfer curves, OTTer vs. a reference implementation, with median, max and p95 error.
 - [ ] **Crossover measurements.** Magnitude, phase, group delay and reconstruction at several sample rates.
 - [ ] **Latency.** Actual vs. reported, for every mode.
