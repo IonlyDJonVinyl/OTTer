@@ -59,7 +59,8 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 - [x] **Real-time safety.** Review `processBlock`.
   - Reviewed [callback and FIR handoff](REALTIME.md). Replaced JUCE convolution in the callback, bounded scratch space and guarded invalid samples. Tested successive cutoff changes and malformed input. Measured worst absolute error 0.0000002634 against direct convolution on the stereo test. No timing or heap trace.
 ### P1
-- [ ] **Noise Guard** (switchable) and max upward gain.
+- [x] **Noise Guard** (switchable) and max upward gain.
+  - Both engines apply a 0–60 dB cap before smoothstep weighting of upward gain only. Both switches default off. Legacy retains its original fade. Tested a floor sweep, quiet mid-band tone and above-transition recovery.
 - [ ] **Punch Protect.**
 - [ ] **True Mix.** Original dry vs. phase-matched dry.
 - [ ] **Auto Gain v2.** Freeze, learned mode, readout.

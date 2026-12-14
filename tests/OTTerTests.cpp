@@ -109,7 +109,7 @@ static float nullDb (const AudioBuffer<float>& in, const AudioBuffer<float>& out
 }
 
 // Renders the editor to a PNG while processing a real signal.
-static int screenshot (const String& path, bool nerd, float uiScale = 0.0f)
+static int screenshot (const String& path, bool nerd, float uiScale = 0.0f, int page = 1)
 {
     OTTerProcessor p;
     p.prepareToPlay (48000.0, 512);
@@ -127,6 +127,19 @@ static int screenshot (const String& path, bool nerd, float uiScale = 0.0f)
             b->triggerClick();
     }
     MessageManager::getInstance()->runDispatchLoopUntil (100);
+
+    if (nerd && page != 1)
+    {
+        std::function<void (Component&)> selectPage = [&] (Component& parent)
+        {
+            for (auto* child : parent.getChildren())
+                if (child->getComponentID() == "advancedPage")
+                    dynamic_cast<ComboBox&> (*child).setSelectedId (page, sendNotificationSync);
+                else
+                    selectPage (*child);
+        };
+        selectPage (*ed);
+    }
 
     MidiBuffer midi;
     auto signal = noise (512, 0.1f, 42);
@@ -484,6 +497,46 @@ static void firChecks()
     check (error < 2.0e-6, "partitioned stereo FIR vs direct convolution", String (error, 10));
 }
 
+static void guardChecks()
+{
+    Protection layer;
+    layer.prepare (48000);
+    layer.guard.setCurrentAndTargetValue (1);
+    layer.floorDb.setCurrentAndTargetValue (-80);
+    layer.rangeDb.setCurrentAndTargetValue (10);
+    layer.capDb.setCurrentAndTargetValue (12);
+    float previous = 0;
+    bool continuous = true;
+    for (int i = 0; i <= 1200; ++i)
+    {
+        const float lift = layer.lift (30, -81.0f + i * 0.01f);
+        continuous = continuous && lift >= previous && lift - previous < 0.02f;
+        previous = lift;
+    }
+    check (continuous && previous == 12 && layer.lift (30, -80) == 0 && layer.lift (30, -75) == 6,
+           "Noise guard smooth transition and independent cap", "0 / 6 / 12 dB");
+
+    auto gain = [] (bool guard, bool cap, float db)
+    {
+        OTTerProcessor p;
+        setP (p, pid::mode, classic);
+        setP (p, bandId (1, pid::solo), 1);
+        setP (p, pid::guard, guard ? 1.0f : 0.0f);
+        setP (p, pid::limitUp, cap ? 1.0f : 0.0f);
+        setP (p, pid::maxUp, 6);
+        p.prepareToPlay (48000, 256);
+        const auto x = sine (48000, 48000, 470, std::pow (10.0f, db / 20));
+        return rmsDb (run (p, x), 24000, 24000) - rmsDb (x, 24000, 24000);
+    };
+    const float baseline = gain (false, false, -100);
+    const float guarded = gain (true, false, -100);
+    const float capped = gain (false, true, -100);
+    check (std::abs (baseline - 45.34f) < 0.3f && std::abs (guarded - 9.05f) < 0.3f
+           && std::abs (capped - 15.05f) < 0.3f && gain (true, false, -50) == gain (false, false, -50),
+           "Noise guard preserves quiet audio and leaves louder tone unchanged",
+           String (baseline, 3) + " / " + String (guarded, 3) + " / " + String (capped, 3) + " dB");
+}
+
 namespace vsott { int run (const StringArray& args); }
 
 using CrossoverResponse = std::array<std::complex<double>, numBands + 1>;
@@ -686,12 +739,14 @@ int main (int argc, char** argv)
     {
         bool nerd = false;
         float sc = 0.0f;
+        int page = 1;
         for (int i = 3; i < argc; ++i)
         {
+            if (String (argv[i]) == "--page" && i + 1 < argc) page = String (argv[++i]).getIntValue();
             if (String (argv[i]) == "--nerd") nerd = true;
             if (String (argv[i]) == "--scale" && i + 1 < argc) sc = String (argv[++i]).getFloatValue();
         }
-        return screenshot (argv[2], nerd, sc);
+        return screenshot (argv[2], nerd, sc, page);
     }
     if (argc >= 4 && String (argv[1]) == "--vs-ott")
         return vsott::run ({ argv[2], argv[3] });
@@ -966,6 +1021,7 @@ int main (int argc, char** argv)
     }
 
     modelChecks();
+    guardChecks();
     firChecks();
     meterChecks();
 

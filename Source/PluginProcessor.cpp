@@ -112,6 +112,11 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
         layout.add (std::make_unique<AudioParameterBool> (ParameterID { bandId (b, pid::solo), 1 }, n + " Solo", false));
     }
 
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::guard, 3 }, "Noise Guard", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::limitUp, 3 }, "Limit Upward Gain", false));
+    layout.add (dB (pid::maxUp, "Maximum Upward Gain", 0.0f, 60.0f, 18.0f));
+    layout.add (dB (pid::noiseFloor, "Noise Floor", -120.0f, -30.0f, -80.0f));
+    layout.add (dB (pid::noiseRange, "Noise Transition", 1.0f, 36.0f, 12.0f));
     return layout;
 }
 
@@ -137,6 +142,11 @@ OTTerProcessor::OTTerProcessor()
     pAuto  = apvts.getRawParameterValue (pid::autoGain);
     pClip  = apvts.getRawParameterValue (pid::clip);
     pDelta = apvts.getRawParameterValue (pid::delta);
+    pguard = apvts.getRawParameterValue (pid::guard);
+    plimitUp = apvts.getRawParameterValue (pid::limitUp);
+    pmaxUp = apvts.getRawParameterValue (pid::maxUp);
+    pnoiseFloor = apvts.getRawParameterValue (pid::noiseFloor);
+    pnoiseRange = apvts.getRawParameterValue (pid::noiseRange);
     pEngine = apvts.getRawParameterValue (pid::engine);
 
     for (int b = 0; b < numBands; ++b)
@@ -203,6 +213,8 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     dryBuf.setSize (2, maxBlock);
     wetBuf.setSize (2, maxBlock);
     for (auto& b : bandBuf) b.setSize (2, maxBlock);
+    for (auto& v : protection) v.prepare (sr);
+    updateProtection (true);
     for (auto& c : comps) c.reset();
     for (auto& c : modelBands) c.reset();
     for (auto& m : modelSm)
@@ -222,6 +234,22 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     msDry = msOut = 0.0f;
     lastMode = -1;
     updateReportedLatency();
+}
+
+void OTTerProcessor::updateProtection (bool snap)
+{
+    auto set = [snap] (SmoothedValue<float>& ramp, float value)
+    {
+        if (snap) ramp.setCurrentAndTargetValue (value);
+        else ramp.setTargetValue (value);
+    };
+    for (auto& v : protection)
+    {
+        set (v.guard, pguard->load());
+        set (v.floorDb, pnoiseFloor->load());
+        set (v.rangeDb, pnoiseRange->load());
+        set (v.capDb, plimitUp->load() > 0.5f ? pmaxUp->load() : 60.0f);
+    }
 }
 
 void OTTerProcessor::snapModelSmoothers()
@@ -268,6 +296,7 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
 
         const double att = jmax (1.0e-5, p.attack->load() * 0.001);
         const double rel = jmax (1.0e-4, p.release->load() * 0.001 * om::releaseFactor (b, tp));
+        s[b].protection = &protection[b];
         s[b].ca = om::coef (att, sr);
         s[b].cr = om::coef (rel, sr);
         s[b].linked = ! msMode;
@@ -629,6 +658,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
     }
 
     // --- band compression --------------------------------------------------
+    updateProtection (false);
     const int engine = jlimit (0, 1, (int) pEngine->load());
     if (engine != lastEngine)
     {
@@ -667,6 +697,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
     {
         auto& bp = bandP[b];
         BandComp::Settings s;
+        s.protection = &protection[b];
         s.thrDown = bp.thrDown->load();
         s.thrUp   = jmin (bp.thrUp->load(), s.thrDown);
         s.down    = bp.downAmt->load() * 0.01f * globalDown;
@@ -761,6 +792,12 @@ void OTTerProcessor::setStateInformation (const void* data, int sizeInBytes)
 
     auto state = ValueTree::fromXml (*xml);
     const int version = state.getProperty ("stateVersion", 1);
+    // APVTS otherwise retains the previous value for absent parameters on reuse.
+    for (auto* parameter : getParameters())
+        if (auto* p = dynamic_cast<RangedAudioParameter*> (parameter))
+            if (! state.getChildWithProperty ("id", p->paramID).isValid())
+                state.appendChild (ValueTree ("PARAM", { { "id", p->paramID },
+                    { "value", p->convertFrom0to1 (p->getDefaultValue()) } }), nullptr);
     apvts.replaceState (state);
 
     // Migration: OTTer 1.0 states have no version and no engine parameter. Keep them

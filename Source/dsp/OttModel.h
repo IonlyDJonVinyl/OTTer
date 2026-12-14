@@ -1,4 +1,5 @@
 #pragma once
+#include "Protection.h"
 #include <algorithm>
 #include <cmath>
 
@@ -86,6 +87,7 @@ struct Band
 {
     struct Settings
     {
+        Protection* protection = nullptr;
         float tu = -46.0f, td = -39.0f;  // absolute knee thresholds, dB (mean square)
         float ups = 1.0f;                // depth * upward strength (0 = branch off)
         float dns = 1.0f;                // min(1, downShape(depth) * downStrength) (0 = off)
@@ -108,7 +110,8 @@ struct Band
     {
         const auto& c = bands[k];
         levelDb = 10.0f * std::log10 (std::max (e, 1.0e-20f));
-        const float up = std::min (c.cu, s.ups * c.su * soft (c.wu, s.tu - levelDb));
+        const float base = std::min (c.cu, s.ups * c.su * soft (c.wu, s.tu - levelDb));
+        const float up = s.protection != nullptr ? s.protection->lift (base, levelDb) : base;
         const float g = s.makeupDb + up - s.dns * soft (c.wd, levelDb - s.td);
         const float applied = std::max (c.gmin, g);
         if (upMeter != nullptr) *upMeter = std::max (*upMeter, up);
@@ -124,6 +127,7 @@ struct Band
         float det = -200.0f, pk = 0.0f, lvl = 0.0f;
         for (int i = 0; i < n; ++i)
         {
+            if (s.protection != nullptr) s.protection->advance();
             if (s.linked)
             {
                 env[0] = follow (env[0], 0.5f * (L[i] * L[i] + R[i] * R[i]), s);

@@ -18,6 +18,13 @@ public:
 
 private:
     OTTerProcessor& proc;
+    juce::ComboBox page;
+    juce::OwnedArray<juce::Component> controls;
+    juce::OwnedArray<juce::AudioProcessorValueTreeState::ButtonAttachment> toggles;
+    juce::OwnedArray<juce::AudioProcessorValueTreeState::SliderAttachment> sliders;
+    void showPage();
+    void addToggle (int tab, int y, const juce::String& id, const char* text, const char* tip);
+    void addValue (int tab, int y, const juce::String& id, const char* text, Formatter, const char* tip);
     std::unique_ptr<LabeledKnob> xLow, xHigh;
     std::unique_ptr<LabeledKnob> matrix[3][4];   // [band][up, down, attack, release]
     juce::String latencyText, autoGainText, modeText;

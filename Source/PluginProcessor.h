@@ -25,6 +25,11 @@ namespace pid
     inline constexpr const char* delta    = "delta";
     inline constexpr const char* engine   = "engine";   // added in state version 2
 
+    inline constexpr const char* guard = "guard";
+    inline constexpr const char* limitUp = "limitUp";
+    inline constexpr const char* maxUp = "maxUp";
+    inline constexpr const char* noiseFloor = "noiseFloor";
+    inline constexpr const char* noiseRange = "noiseRange";
     // per band suffixes
     inline constexpr const char* thrDown = "thrdown";
     inline constexpr const char* thrUp   = "thrup";
@@ -49,7 +54,7 @@ enum Mode { linearHQ = 0, linearLite = 1, classic = 2 };
 enum Engine { ottModel = 0, legacyV1 = 1 };
 
 // State version written by getStateInformation. 1 = OTTer 1.0 (no version tag).
-inline constexpr int stateVersion = 2;
+inline constexpr int stateVersion = 3;
 
 // The Time parameter (0-100, default 50) as OTT's Time in percent (0-1000 %, default 100 %):
 // linear 0-100 % on the lower half, exponential 100-1000 % on the upper half.
@@ -137,6 +142,11 @@ private:
     std::atomic<float>* pIn;    std::atomic<float>* pOut;
     std::atomic<float>* pMode;  std::atomic<float>* pXLow; std::atomic<float>* pXHigh;
     std::atomic<float>* pMS;    std::atomic<float>* pAuto; std::atomic<float>* pClip; std::atomic<float>* pDelta;
+    std::atomic<float>* pguard;
+    std::atomic<float>* plimitUp;
+    std::atomic<float>* pmaxUp;
+    std::atomic<float>* pnoiseFloor;
+    std::atomic<float>* pnoiseRange;
     std::atomic<float>* pEngine;
 
     // The control thread builds a free bank. The audio thread owns active and retiring banks.
@@ -152,6 +162,8 @@ private:
     juce::dsp::LinkwitzRileyFilter<float> lr1, lr2, ap2;
 
     otter::SimpleDelay dryDelay, wetDelay;
+    otter::Protection protection[otter::numBands];
+    void updateProtection (bool snap);
     otter::BandComp comps[otter::numBands];
 
     // OTT model engine, with its parameters smoothed (applied in 32-sample steps)

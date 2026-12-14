@@ -33,7 +33,61 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
             addAndMakeVisible (*matrix[b][k]);
         }
 
+    page.setComponentID ("advancedPage");
+    page.addItem ("Crossover & bands", 1);
+    page.addItem ("Protection", 2);
+    page.onChange = [this] { showPage(); };
+    page.setSelectedId (1, dontSendNotification);
+    addAndMakeVisible (page);
+    addToggle (2, 214, pid::guard, "NOISE GUARD", "Fade upward gain near the detector floor. The signal stays audible.");
+    addValue (2, 250, pid::noiseFloor, "Noise floor", fmtDb, "No upward gain below this level.");
+    addValue (2, 286, pid::noiseRange, "Transition", fmtDb, "Range above the floor for a smooth return to full upward gain.");
+    addToggle (2, 334, pid::limitUp, "LIMIT UPWARD GAIN", "Cap upward gain independently of Noise Guard.");
+    addValue (2, 370, pid::maxUp, "Maximum lift", fmtDb, "Limit the upward branch before makeup.");
     refreshReadouts();
+    showPage();
+}
+
+void NerdZone::addToggle (int tab, int y, const String& id, const char* text, const char* tip)
+{
+    auto* button = new ToggleChip (text, tip);
+    controls.add (button);
+    button->getProperties().set ("tab", tab);
+    button->setBounds (14, y, 288, 30);
+    addChildComponent (button);
+    toggles.add (new AudioProcessorValueTreeState::ButtonAttachment (proc.apvts, id, *button));
+}
+
+void NerdZone::addValue (int tab, int y, const String& id, const char* text, Formatter fmt, const char* tip)
+{
+    auto* label = new Label ({}, text);
+    controls.add (label);
+    label->setFont (font (13.0f, Weight::semibold));
+    label->setColour (Label::textColourId, col::textDim);
+    label->setBounds (18, y, 156, 30);
+    auto* value = new DragValue (DragValue::Style::xover);
+    controls.add (value);
+    value->setBounds (176, y, 122, 30);
+    value->setTooltip (tip);
+    sliders.add (new AudioProcessorValueTreeState::SliderAttachment (proc.apvts, id, *value));
+    value->textFromValueFunction = std::move (fmt);
+    for (auto* control : { static_cast<Component*> (label), static_cast<Component*> (value) })
+    {
+        control->getProperties().set ("tab", tab);
+        addChildComponent (control);
+    }
+}
+
+void NerdZone::showPage()
+{
+    const int selected = page.getSelectedId();
+    xLow->setVisible (selected == 1);
+    xHigh->setVisible (selected == 1);
+    for (auto& row : matrix)
+        for (auto& knob : row) knob->setVisible (selected == 1);
+    for (auto* child : controls)
+        child->setVisible ((int) child->getProperties()["tab"] == selected);
+    repaint();
 }
 
 void NerdZone::refreshReadouts()
@@ -57,6 +111,7 @@ void NerdZone::resized()
 {
     using namespace layout;
     const int w = getWidth();
+    page.setBounds (14, stripY, w - 28, stripH);
 
     // crossover knobs share the main knob row
     const int kw = 98;
@@ -105,11 +160,6 @@ void NerdZone::paint (Graphics& g)
     g.setFont (font (26.0f, Weight::bold, 0.04f));
     g.drawText ("NERD ZONE", Rectangle<float> (title.getX() + 72.0f, title.getY() + 16.0f, 220.0f, 32.0f),
                 Justification::centredLeft, false);
-    g.setColour (col::textDim);
-    g.setFont (font (11.5f, Weight::regular));
-    g.drawText ("for people who read the manual", Rectangle<float> (title.getX() + 72.0f, title.getY() + 46.0f, 220.0f, 16.0f),
-                Justification::centredLeft, false);
-
     // engine readouts
     auto rows = Rectangle<float> (title.getX() + 18.0f, title.getY() + 74.0f, title.getWidth() - 36.0f, 48.0f);
     auto readout = [&] (const String& k, const String& v, Rectangle<float> r)
@@ -126,6 +176,8 @@ void NerdZone::paint (Graphics& g)
     readout ("LATENCY", latencyText, rows.removeFromTop (rh));
     readout ("AUTO GAIN", autoGainText, rows.removeFromTop (rh));
 
+    if (page.getSelectedId() != 1) return;
+
     // section captions
     auto caption = [&] (const String& text, float y)
     {
@@ -138,7 +190,6 @@ void NerdZone::paint (Graphics& g)
         g.setColour (col::lineSoft);
         g.drawHorizontalLine (roundToInt (y + 7.0f), 16.0f + tw + 8.0f, b.getWidth() - 16.0f);
     };
-    caption ("CROSSOVER", (float) stripY + 12.0f);
     caption ("PER BAND", (float) chipsY);
 
     // matrix column headers

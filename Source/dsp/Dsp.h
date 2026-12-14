@@ -1,4 +1,5 @@
 #pragma once
+#include "Protection.h"
 #include <vector>
 #include <cmath>
 #include <algorithm>
@@ -89,6 +90,7 @@ struct BandComp
 {
     struct Settings
     {
+        Protection* protection = nullptr;
         float thrDown = -30.0f, thrUp = -40.0f; // dB
         float down = 1.0f, up = 1.0f;           // 0..1 amounts
         float attCoef = 0.0f, relCoef = 0.0f;   // one-pole coefficients
@@ -119,7 +121,8 @@ struct BandComp
             // Noise-floor guard: fade the upward boost out between -80 and -100 dB,
             // so silence and hiss don't get dragged up by +30 dB (OTT's classic sin).
             const float floorW = std::clamp ((levelDb + 100.0f) / 20.0f, 0.0f, 1.0f);
-            g += s.up * floorW * std::min ((s.thrUp - levelDb) * upSlope, maxBoost);
+            const float base = s.up * floorW * std::min ((s.thrUp - levelDb) * upSlope, maxBoost);
+            g += s.protection != nullptr ? s.protection->lift (base, levelDb) : base;
         }
         return g;
     }
@@ -142,6 +145,7 @@ struct BandComp
         {
             const float aL = std::abs (L[i]), aR = std::abs (R[i]);
 
+            if (s.protection != nullptr) s.protection->advance();
             if (s.linked)
             {
                 env[0] = follow (env[0], std::max (aL, aR), s);
