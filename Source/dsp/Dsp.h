@@ -95,6 +95,7 @@ struct BandComp
         float down = 1.0f, up = 1.0f;           // 0..1 amounts
         float attCoef = 0.0f, relCoef = 0.0f;   // one-pole coefficients
         float gain = 1.0f;                      // linear output gain
+        const float* coupling = nullptr;    // optional per-sample L/R link ramp
         bool linked = true;                     // link L/R detection
     };
 
@@ -102,7 +103,7 @@ struct BandComp
     static constexpr float upSlope   = 1.0f - 1.0f / 3.0f;  // 3:1
     static constexpr float maxBoost  = 30.0f;               // dB
 
-    void reset() { env[0] = env[1] = 0.0f; gDb[0] = gDb[1] = 0.0f; }
+    void reset() { linkedEnv = env[0] = env[1] = 0.0f; linkedGainDb = gDb[0] = gDb[1] = 0.0f; }
 
     static float follow (float e, float x, const Settings& s)
     {
@@ -130,10 +131,13 @@ struct BandComp
 
     // Gain may drop instantly but only rises at release speed. This kills the
     // spike OTT makes when a sound starts after silence (boost still wide open).
-    float smoothGain (int ch, float target, const Settings& s)
+    static void smoothGain (float& g, float target, const Settings& s)
     {
-        float& g = gDb[ch];
         g = target < g ? target : s.relCoef * g + (1.0f - s.relCoef) * target;
+    }
+
+    static float outputGain (float g, const Settings& s)
+    {
         return std::exp (g * 0.11512925465f) * s.gain; // 10^(g/20)
     }
 
@@ -144,32 +148,48 @@ struct BandComp
 
         for (int i = 0; i < n; ++i)
         {
+            const float link = s.linked ? (s.coupling != nullptr ? s.coupling[i] : 1.0f) : 0.0f;
+            const bool linked = link >= 1.0f;
             const float aL = std::abs (L[i]), aR = std::abs (R[i]);
 
             if (s.protection != nullptr) s.protection->advance();
-            if (s.linked)
+            const float commonPower = std::max (aL, aR) * std::max (aL, aR);
+            linkedEnv = follow (linkedEnv, std::max (aL, aR), s);
+            env[0] = follow (env[0], aL, s);
+            env[1] = follow (env[1], aR, s);
+            float gainL, gainR;
+            if (linked)
             {
-                env[0] = follow (env[0], std::max (aL, aR), s);
-                const float g = smoothGain (0, targetDb (env[0], s, lvl, std::max (aL, aR) * std::max (aL, aR), 0), s);
+                smoothGain (linkedGainDb, targetDb (linkedEnv, s, lvl, commonPower, 2), s);
                 det = std::max (det, lvl);
-                L[i] *= g;
-                R[i] *= g;
+                gainL = gainR = gDb[0] = gDb[1] = linkedGainDb;
             }
             else
             {
-                env[0] = follow (env[0], aL, s);
-                env[1] = follow (env[1], aR, s);
-                const float gL = smoothGain (0, targetDb (env[0], s, lvl, aL * aL, 0), s);
+                smoothGain (gDb[0], targetDb (env[0], s, lvl, (1.0f - link) * aL * aL + link * commonPower, 0), s);
                 det = std::max (det, lvl);
-                const float gR = smoothGain (1, targetDb (env[1], s, lvl, aR * aR, 1), s);
+                smoothGain (gDb[1], targetDb (env[1], s, lvl, (1.0f - link) * aR * aR + link * commonPower, 1), s);
                 det = std::max (det, lvl);
-                L[i] *= gL;
-                R[i] *= gR;
+                gainL = gDb[0];
+                gainR = gDb[1];
+                if (link > 0.0f)
+                {
+                    smoothGain (linkedGainDb, targetDb (linkedEnv, s, lvl, commonPower, 2), s);
+                    det = std::max (det, lvl);
+                    gainL = (1.0f - link) * gainL + link * linkedGainDb;
+                    gainR = (1.0f - link) * gainR + link * linkedGainDb;
+                }
+                else
+                {
+                    linkedGainDb = std::min (gainL, gainR);
+                }
             }
-
+            const float multiplier = outputGain (gainL, s);
+            L[i] *= multiplier;
+            R[i] *= linked ? multiplier : outputGain (gainR, s);
             // Legacy smooths a single net gain; its two branches cannot be separated afterwards.
-            const float lo = s.linked ? gDb[0] : std::min (gDb[0], gDb[1]);
-            const float hi = s.linked ? gDb[0] : std::max (gDb[0], gDb[1]);
+            const float lo = std::min (gainL, gainR);
+            const float hi = std::max (gainL, gainR);
             if (upMeter != nullptr) *upMeter = std::max (*upMeter, hi);
             if (downMeter != nullptr) *downMeter = std::max (*downMeter, -lo);
             pk = std::max (pk, std::max (std::abs (L[i]), std::abs (R[i])));
@@ -179,8 +199,8 @@ struct BandComp
         outPeak = pk;
     }
 
-    float env[2] { 0.0f, 0.0f };
-    float gDb[2] { 0.0f, 0.0f };
+    float linkedEnv = 0.0f, env[2] { 0.0f, 0.0f };
+    float linkedGainDb = 0.0f, gDb[2] { 0.0f, 0.0f };
 };
 
 //==============================================================================

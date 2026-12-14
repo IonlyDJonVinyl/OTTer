@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added a smoothed Stereo Link control to Routing & gain. The OTT Model uses shared mean-square detection at full link and Legacy retains its peak link.
 - Added editable per-band Up, Down and Gap controls and linked dragging between meter edges. The display follows the clamped threshold order used by the detector.
 - Bypass ramps to the original delayed signal. Delta subtracts the crossover-matched raw reference from wet after gain and clipping, scaled by Mix. Legacy Depth interpolates the reference too. States before v3 retain the original Delta order.
 - Added adaptive and learned RMS gain matching, a freeze switch and applied compensation readout. The dry reference follows input trim. Measurement precedes compensation, manual output trim, clipping and Mix.

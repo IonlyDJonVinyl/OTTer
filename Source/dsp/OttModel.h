@@ -94,10 +94,11 @@ struct Band
         float makeupDb = 0.0f;
         float ca = 0.0f, cr = 0.0f;      // attack / release coefficients
         float gain = 1.0f;               // linear band output gain
+        const float* coupling = nullptr;    // optional per-sample L/R link ramp
         bool linked = true;              // stereo: one envelope on (L^2 + R^2) / 2
     };
 
-    void reset() { env[0] = env[1] = 0.0f; }
+    void reset() { linkedEnv = env[0] = env[1] = 0.0f; }
 
     static float follow (float e, float x2, const Settings& s)
     {
@@ -107,14 +108,14 @@ struct Band
 
     // Gain in dB for an envelope (mean square) value; also returns its level in dB.
     static float gainDb (int k, float e, const Settings& s, float& levelDb, float* upMeter = nullptr, float* downMeter = nullptr,
-                         float power = 0, int channel = 0)
+                         float power = 0, int channel = 0, float link = 0.0f)
     {
         const auto& c = bands[k];
         levelDb = 10.0f * std::log10 (std::max (e, 1.0e-20f));
         const float base = std::min (c.cu, s.ups * c.su * soft (c.wu, s.tu - levelDb));
         const float up = s.protection != nullptr ? s.protection->lift (base, levelDb) : base;
         const float cut = s.dns * soft (c.wd, levelDb - s.td);
-        const float g = s.makeupDb + up - (s.protection != nullptr ? s.protection->reduction (cut, power, channel) : cut);
+        const float g = s.makeupDb + up - (s.protection != nullptr ? s.protection->reduction (cut, power, channel, link) : cut);
         const float applied = std::max (c.gmin, g);
         if (upMeter != nullptr) *upMeter = std::max (*upMeter, up);
         if (downMeter != nullptr) *downMeter = std::max (*downMeter, std::max (0.0f, s.makeupDb + up - applied));
@@ -129,23 +130,42 @@ struct Band
         float det = -200.0f, pk = 0.0f, lvl = 0.0f;
         for (int i = 0; i < n; ++i)
         {
+            const float link = s.linked ? (s.coupling != nullptr ? s.coupling[i] : 1.0f) : 0.0f;
+            const bool linked = link >= 1.0f;
             if (s.protection != nullptr) s.protection->advance();
-            if (s.linked)
+            const float powerL = L[i] * L[i], powerR = R[i] * R[i];
+            const float commonPower = 0.5f * (powerL + powerR);
+            linkedEnv = follow (linkedEnv, commonPower, s);
+            env[0] = follow (env[0], powerL, s);
+            env[1] = follow (env[1], powerR, s);
+            if (s.protection != nullptr && s.protection->punch.getCurrentValue() > 0.0f)
             {
-                const float power = 0.5f * (L[i] * L[i] + R[i] * R[i]);
-                env[0] = follow (env[0], power, s);
-                const float g = dbToGain (gainDb (k, env[0], s, lvl, upMeter, downMeter, power, 0)) * s.gain;
+                // Keep the remaining transient histories warm while the gain
+                // computer advances the active detector(s) below.
+                if (linked)
+                {
+                    s.protection->trackTransient (commonPower, 0);
+                    s.protection->trackTransient (commonPower, 1);
+                }
+                else
+                {
+                    s.protection->trackTransient (commonPower, 2);
+                }
+            }
+            if (linked)
+            {
+                const float g = dbToGain (gainDb (k, linkedEnv, s, lvl, upMeter, downMeter, commonPower, 2)) * s.gain;
                 det = std::max (det, lvl);
                 L[i] *= g;
                 R[i] *= g;
             }
             else
             {
-                env[0] = follow (env[0], L[i] * L[i], s);
-                env[1] = follow (env[1], R[i] * R[i], s);
-                L[i] *= dbToGain (gainDb (k, env[0], s, lvl, upMeter, downMeter, L[i] * L[i], 0)) * s.gain;
+                const float detectorL = (1.0f - link) * env[0] + link * linkedEnv;
+                const float detectorR = (1.0f - link) * env[1] + link * linkedEnv;
+                L[i] *= dbToGain (gainDb (k, detectorL, s, lvl, upMeter, downMeter, (1.0f - link) * powerL + link * commonPower, 0, link)) * s.gain;
                 det = std::max (det, lvl);
-                R[i] *= dbToGain (gainDb (k, env[1], s, lvl, upMeter, downMeter, R[i] * R[i], 1)) * s.gain;
+                R[i] *= dbToGain (gainDb (k, detectorR, s, lvl, upMeter, downMeter, (1.0f - link) * powerR + link * commonPower, 1, link)) * s.gain;
                 det = std::max (det, lvl);
             }
             pk = std::max (pk, std::max (std::abs (L[i]), std::abs (R[i])));
@@ -154,6 +174,6 @@ struct Band
         outPeak = pk;
     }
 
-    float env[2] { 0.0f, 0.0f };
+    float linkedEnv = 0.0f, env[2] { 0.0f, 0.0f };
 };
 } // namespace otter::ottmodel

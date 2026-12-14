@@ -64,6 +64,7 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     thresholds->getProperties().set ("tab", 4);
     thresholds->setBounds (14, 212, 288, 380);
     addChildComponent (thresholds);
+    addValue (3, 494, pid::stereolink, "Stereo Link", fmtPct, "0% independent L/R, 100% shared dynamics. Mid and Side always run independently.");
     refreshReadouts();
     showPage();
 }

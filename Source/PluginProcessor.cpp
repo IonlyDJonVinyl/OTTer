@@ -127,6 +127,7 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
                     "Auto Gain Mode", StringArray { "Adaptive", "Learn", "Learned" }, 0));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::bypass, 3 }, "Internal Bypass", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::legacydelta, 3 }, "Legacy Delta Reference", false));
+    layout.add (pct (pid::stereolink, "Stereo Link", 100.0f));
     return layout;
 }
 
@@ -166,6 +167,7 @@ OTTerProcessor::OTTerProcessor()
     pautomode = apvts.getRawParameterValue (pid::automode);
     pbypass = apvts.getRawParameterValue (pid::bypass);
     plegacydelta = apvts.getRawParameterValue (pid::legacydelta);
+    pstereolink = apvts.getRawParameterValue (pid::stereolink);
     pEngine = apvts.getRawParameterValue (pid::engine);
 
     for (int b = 0; b < numBands; ++b)
@@ -234,6 +236,9 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     wetDelay.prepare (maxDelay);
     rawDelay.prepare (maxDelay);
     rawBuf.setSize (2, maxBlock);
+    stereoLinkBuffer.resize ((size_t) maxBlock);
+    stereoLinkSm.reset (sr, 0.02);
+    stereoLinkSm.setCurrentAndTargetValue (pstereolink->load() * 0.01f);
     bypassSm.reset (sr, 0.02);
     bypassSm.setCurrentAndTargetValue (0.0f);
     mixSm.reset (sr, 0.02);
@@ -313,7 +318,7 @@ void OTTerProcessor::snapModelSmoothers()
 
 // The OTT model's band processing. Parameters are smoothed and applied in steps of
 // 32 samples (0.7 ms at 48 kHz); the envelope and gain run per sample.
-void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, bool msMode,
+void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, bool msMode, const float* stereoLinks,
                                         float* detDb, float* outPk, float* upMeter, float* downMeter)
 {
     using namespace otter;
@@ -364,6 +369,7 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
             s[b].gain = om::Band::dbToGain (ms.gainDb.skip (m));
 
             float det, pk;
+            s[b].coupling = msMode ? nullptr : stereoLinks + off;
             modelBands[b].process (b, band[b][0] + off, band[b][1] + off, m, s[b], det, pk, &upMeter[b], &downMeter[b]);
             detDb[b] = jmax (detDb[b], det);
             outPk[b] = jmax (outPk[b], pk);
@@ -732,6 +738,11 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
                 band[1][c][i] = wetDelay.process (c, wet[c][i]) - band[0][c][i] - band[2][c][i];
     }
 
+    stereoLinkSm.setTargetValue (pstereolink->load() * 0.01f);
+    auto* stereoLinks = stereoLinkBuffer.data();
+    for (int i = 0; i < n; ++i)
+        stereoLinks[i] = stereoLinkSm.getNextValue();
+
     // --- band compression --------------------------------------------------
     updateProtection (false);
     const int engine = jlimit (0, 1, (int) pEngine->load());
@@ -754,7 +765,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
     if (engine == ottModel)
     {
         float det[numBands], pk[numBands], up[numBands], down[numBands];
-        processModelBands (band, n, msMode, det, pk, up, down);
+        processModelBands (band, n, msMode, stereoLinks, det, pk, up, down);
         for (int b = 0; b < numBands; ++b)
         {
             storeMax (meters.bandUp[b], up[b]);
@@ -783,6 +794,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         s.relCoef = (float) std::exp (-1.0 / (relS * sr));
         s.gain    = Decibels::decibelsToGain (bp.gain->load());
         s.linked  = ! msMode;
+        s.coupling = msMode ? nullptr : stereoLinks;
 
         float det, outPk, up = 0.0f, down = 0.0f;
         comps[b].process (band[b][0], band[b][1], n, s, det, outPk, &up, &down);

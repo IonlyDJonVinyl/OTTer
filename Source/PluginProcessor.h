@@ -39,6 +39,7 @@ namespace pid
     inline constexpr const char* automode = "automode";
     inline constexpr const char* bypass = "bypass";
     inline constexpr const char* legacydelta = "legacydelta";
+    inline constexpr const char* stereolink = "stereolink";
     // per band suffixes
     inline constexpr const char* thrDown = "thrdown";
     inline constexpr const char* thrUp   = "thrup";
@@ -169,6 +170,7 @@ private:
     std::atomic<float>* pautomode;
     std::atomic<float>* pbypass;
     std::atomic<float>* plegacydelta;
+    std::atomic<float>* pstereolink;
     std::atomic<float>* pEngine;
 
     // The control thread builds a free bank. The audio thread owns active and retiring banks.
@@ -193,10 +195,12 @@ private:
     struct ModelSmooth { juce::SmoothedValue<float> tu, td, up, down, gainDb; } modelSm[otter::numBands];
     juce::SmoothedValue<float> modelDepth, modelUp, modelDown;
     int lastEngine = -1;
-    void processModelBands (float* band[otter::numBands][2], int n, bool msMode, float* detDb, float* outPk, float* up, float* down);
+    void processModelBands (float* band[otter::numBands][2], int n, bool msMode, const float* stereoLinks, float* detDb, float* outPk, float* up, float* down);
     void snapModelSmoothers();
 
     juce::AudioBuffer<float> rawBuf, dryBuf, wetBuf, bandBuf[otter::numBands];
+    std::vector<float> stereoLinkBuffer;
+    juce::SmoothedValue<float> stereoLinkSm;
     juce::SmoothedValue<float> mixSm, phaseMatchSm, bypassSm;
     juce::SmoothedValue<float> inSm, outSm, depthSm, autoSm;
 

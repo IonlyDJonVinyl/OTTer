@@ -862,6 +862,57 @@ static void thresholdChecks()
     check (widest.first == -80.0f && widest.second == 0.0f, "threshold gap clamps to range", "80 dB maximum");
 }
 
+static void stereoLinkChecks()
+{
+    constexpr double rate = 48000.0;
+    constexpr int n = 72000;
+    auto in = sine (n, rate, 1000.0, 0.24f);
+    in.applyGain (1, 0, n, 0.0125f);
+    auto balance = [] (const AudioBuffer<float>& signal)
+    {
+        const int half = signal.getNumSamples() / 2;
+        auto level = [&] (int ch)
+        {
+            double energy = 0.0;
+            for (int i = half; i < signal.getNumSamples(); ++i)
+            {
+                const double sample = signal.getSample (ch, i);
+                energy += sample * sample;
+            }
+            return 10.0 * std::log10 (energy / half);
+        };
+        return level (0) - level (1);
+    };
+
+    const double inputBalance = balance (in);
+    for (int engine : { (int) ottModel, (int) legacyV1 })
+    {
+        auto render = [&] (float link, bool ms)
+        {
+            OTTerProcessor p;
+            setP (p, pid::mode, (float) classic);
+            setP (p, pid::engine, (float) engine);
+            setP (p, pid::stereolink, link);
+            setP (p, pid::ms, ms ? 1.0f : 0.0f);
+            p.prepareToPlay (rate, 3072);
+            return run (p, in, 3072);
+        };
+        const auto independent = balance (render (0.0f, false));
+        const auto partial = balance (render (50.0f, false));
+        const auto shared = balance (render (100.0f, false));
+        check (std::abs (shared - inputBalance) < 0.01 && std::abs (independent - shared) > 3.0
+                   && partial > independent && partial < shared,
+               "Stereo Link changes detector coupling and preserves full-link balance",
+               String (independent, 2) + " / " + String (partial, 2) + " / " + String (shared, 2) + " dB L/R");
+        const auto msIndependent = render (0.0f, true), msLinkedControl = render (100.0f, true);
+        float difference = 0.0f;
+        for (int ch = 0; ch < msIndependent.getNumChannels(); ++ch)
+            for (int i = 0; i < n; ++i)
+                difference = jmax (difference, std::abs (msIndependent.getSample (ch, i) - msLinkedControl.getSample (ch, i)));
+        check (difference == 0.0f, "Mid/Side processing stays independent of Stereo Link", String (engine));
+    }
+}
+
 namespace vsott { int run (const StringArray& args); }
 
 using CrossoverResponse = std::array<std::complex<double>, numBands + 1>;
@@ -1346,6 +1397,7 @@ int main (int argc, char** argv)
     }
 
     modelChecks();
+    stereoLinkChecks();
     thresholdChecks();
     persistenceChecks();
     bypassAndDeltaChecks();
