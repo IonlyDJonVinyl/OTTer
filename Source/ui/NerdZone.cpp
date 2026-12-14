@@ -47,6 +47,9 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     addValue (2, 428, pid::punch, "Punch Protect", fmtPct, "Relax downward reduction by up to 6 dB on attacks. Zero disables protection.");
     addValue (2, 464, pid::onset, "Onset threshold", fmtDb, "Fast versus slow power difference. Lower detects more transients.");
     addValue (2, 500, pid::recovery, "Recovery", fmtMs, "How quickly the detector restores normal compression.");
+    page.addItem ("Routing & gain", 3);
+    addValue (3, 212, pid::mix, "Mix", fmtPct, "Blend original and processed audio after output gain and clipping.");
+    addToggle (3, 250, pid::phasematch, "PHASE-MATCHED DRY", "Use the Classic allpass phase on dry audio. Off keeps the original waveform.");
     refreshReadouts();
     showPage();
 }

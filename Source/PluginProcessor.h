@@ -33,6 +33,8 @@ namespace pid
     inline constexpr const char* punch = "punch";
     inline constexpr const char* onset = "onset";
     inline constexpr const char* recovery = "recovery";
+    inline constexpr const char* mix = "mix";
+    inline constexpr const char* phasematch = "phasematch";
     // per band suffixes
     inline constexpr const char* thrDown = "thrdown";
     inline constexpr const char* thrUp   = "thrup";
@@ -153,6 +155,8 @@ private:
     std::atomic<float>* ppunch;
     std::atomic<float>* ponset;
     std::atomic<float>* precovery;
+    std::atomic<float>* pmix;
+    std::atomic<float>* pphasematch;
     std::atomic<float>* pEngine;
 
     // The control thread builds a free bank. The audio thread owns active and retiring banks.
@@ -165,9 +169,9 @@ private:
     juce::AudioBuffer<float> firOldLow, firOldHigh;
 
     // Classic crossover
-    juce::dsp::LinkwitzRileyFilter<float> lr1, lr2, ap2;
+    juce::dsp::LinkwitzRileyFilter<float> lr1, lr2, ap2, dryAp1, dryAp2;
 
-    otter::SimpleDelay dryDelay, wetDelay;
+    otter::SimpleDelay dryDelay, wetDelay, rawDelay;
     otter::Protection protection[otter::numBands];
     void updateProtection (bool snap);
     otter::BandComp comps[otter::numBands];
@@ -180,7 +184,8 @@ private:
     void processModelBands (float* band[otter::numBands][2], int n, bool msMode, float* detDb, float* outPk, float* up, float* down);
     void snapModelSmoothers();
 
-    juce::AudioBuffer<float> dryBuf, wetBuf, bandBuf[otter::numBands];
+    juce::AudioBuffer<float> rawBuf, dryBuf, wetBuf, bandBuf[otter::numBands];
+    juce::SmoothedValue<float> mixSm, phaseMatchSm;
     juce::SmoothedValue<float> inSm, outSm, depthSm, autoSm;
 
     double sr = 48000.0;

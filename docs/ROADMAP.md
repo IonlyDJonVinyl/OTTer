@@ -63,7 +63,8 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
   - Both engines apply a 0–60 dB cap before smoothstep weighting of upward gain only. Both switches default off. Legacy retains its original fade. Tested a floor sweep, quiet mid-band tone and above-transition recovery.
 - [x] **Punch Protect.**
   - Tested rising 470 Hz tone at 0, 50 and 100 percent and settled level. No listening evaluation.
-- [ ] **True Mix.** Original dry vs. phase-matched dry.
+- [x] **True Mix.** Original dry vs. phase-matched dry.
+  - Tested exact Original Dry in all modes including input/output trim and clipping, Classic phase matching and a live ramp. Default is 100 percent wet.
 - [ ] **Auto Gain v2.** Freeze, learned mode, readout.
 - [ ] **True bypass, correct Delta.**
 - [ ] **Thresholds.** Independent thresholds plus gap.

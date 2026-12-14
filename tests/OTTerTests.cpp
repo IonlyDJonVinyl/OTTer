@@ -558,6 +558,69 @@ static void punchChecks()
            "punch attack and sustain", String (increase, 3) + " / " + String (sustain, 3) + " dB");
 }
 
+static void mixChecks()
+{
+    constexpr double rate = 48000.0;
+    constexpr int block = 480;
+    const auto input = noise (12000, 0.14f, 27);
+    for (int mode : { (int) linearHQ, (int) linearLite, (int) classic })
+    {
+        OTTerProcessor p;
+        setP (p, pid::mode, (float) mode);
+        setP (p, pid::mix, 0.0f);
+        setP (p, pid::inGain, 8.0f);
+        setP (p, pid::outGain, 14.0f);
+        setP (p, pid::clip, 1.0f);
+        p.prepareToPlay (rate, block);
+        const auto output = run (p, input, block);
+        const int delay = p.getLatencySamples();
+        bool exact = true;
+        for (int ch = 0; ch < output.getNumChannels(); ++ch)
+            for (int n = 0; n < output.getNumSamples(); ++n)
+                exact = exact && output.getSample (ch, n) == (n < delay ? 0.0f : input.getSample (ch, n - delay));
+        check (exact, "Mix 0% reproduces delayed original with active dynamics, gains and clip",
+               String ("mode ") + String (mode) + ", delay " + String (delay));
+    }
+
+    const auto tone = sine (24000, rate, 88.3, 0.2f);
+    auto classicOutput = [&] (float mix, bool matched)
+    {
+        OTTerProcessor p;
+        neutral (p);
+        setP (p, pid::mode, (float) classic);
+        setP (p, pid::mix, mix);
+        setP (p, pid::phasematch, matched ? 1.0f : 0.0f);
+        p.prepareToPlay (rate, block);
+        return run (p, tone, block);
+    };
+    const auto wet = classicOutput (100.0f, false);
+    const auto matched = classicOutput (50.0f, true);
+    const auto original = classicOutput (50.0f, false);
+    const auto half = tone.getNumSamples() / 2;
+    const float matchedNull = nullDb (wet, matched, 0);
+    const float cancellation = rmsDb (original, half, half) - rmsDb (wet, half, half);
+    check (matchedNull < -100.0f && cancellation < -12.0f,
+           "Classic phase-matched Mix reconstructs the neutral wet level",
+           String (matchedNull, 1) + " dB null, original dry blends to " + String (cancellation, 1) + " dB");
+
+    OTTerProcessor ramp;
+    neutral (ramp);
+    setP (ramp, pid::mix, 0.0f);
+    setP (ramp, pid::mode, (float) classic);
+    setP (ramp, pid::outGain, -12.0f);
+    ramp.prepareToPlay (rate, block);
+    AudioBuffer<float> dc (2, 12000);
+    for (int ch = 0; ch < dc.getNumChannels(); ++ch)
+        for (int n = 0; n < dc.getNumSamples(); ++n)
+            dc.setSample (ch, n, 0.2f);
+    run (ramp, dc, block);
+    setP (ramp, pid::mix, 100.0f);
+    const auto output = run (ramp, dc, block);
+    check (std::abs (output.getSample (0, 0) - 0.2f) < 0.001f
+               && std::abs (output.getSample (0, 2000) - 0.2f * Decibels::decibelsToGain (-12.0f)) < 0.001f,
+           "Mix automation ramps between endpoints", String (output.getSample (0, 0), 6));
+}
+
 namespace vsott { int run (const StringArray& args); }
 
 using CrossoverResponse = std::array<std::complex<double>, numBands + 1>;
@@ -1042,6 +1105,7 @@ int main (int argc, char** argv)
     }
 
     modelChecks();
+    mixChecks();
     punchChecks();
     guardChecks();
     firChecks();

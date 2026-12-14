@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Independent 20 ms Mix and dry-source ramps. Original Dry is latency-aligned pre-trim input. Phase-Matched Dry follows the two Classic allpasses. Wet includes gain compensation, output trim and clipping.
 - Punch Protect compares fast and slow per-band power. It temporarily relaxes up to half of downward reduction, capped at 6 dB. Amount defaults to zero. Onset threshold and recovery are adjustable.
 - Added Noise Guard, floor, transition and independent lift limit to the Nerd Zone. Version 3 restores absent parameters to defaults on older project recall.
 - Prepared paired FIR banks off the audio thread, with atomic handoff, history warmup, a 50 ms fade and a private partitioned convolution engine. Repeated the crossover matrix.

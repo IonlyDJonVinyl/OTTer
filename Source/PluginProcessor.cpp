@@ -120,6 +120,8 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
     layout.add (pct (pid::punch, "Punch Protect", 0.0f));
     layout.add (dB (pid::onset, "Punch Sensitivity", 3.0f, 18.0f, 8.0f));
     layout.add (skewed (pid::recovery, "Punch Recovery", 5.0f, 250.0f, 50.0f, 35.0f, "ms"));
+    layout.add (pct (pid::mix, "Mix", 100.0f));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::phasematch, 3 }, "Phase-Matched Dry", false));
     return layout;
 }
 
@@ -153,6 +155,8 @@ OTTerProcessor::OTTerProcessor()
     ppunch = apvts.getRawParameterValue (pid::punch);
     ponset = apvts.getRawParameterValue (pid::onset);
     precovery = apvts.getRawParameterValue (pid::recovery);
+    pmix = apvts.getRawParameterValue (pid::mix);
+    pphasematch = apvts.getRawParameterValue (pid::phasematch);
     pEngine = apvts.getRawParameterValue (pid::engine);
 
     for (int b = 0; b < numBands; ++b)
@@ -169,6 +173,8 @@ OTTerProcessor::OTTerProcessor()
     }
 
     ap2.setType (dsp::LinkwitzRileyFilterType::allpass);
+    dryAp1.setType (dsp::LinkwitzRileyFilterType::allpass);
+    dryAp2.setType (dsp::LinkwitzRileyFilterType::allpass);
     updateReportedLatency();
     startTimerHz (20);
 }
@@ -211,10 +217,18 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     lr1.prepare (spec);
     lr2.prepare (spec);
     ap2.prepare (spec);
+    dryAp1.prepare (spec);
+    dryAp2.prepare (spec);
 
     const int maxDelay = (tapsForMode (linearHQ, sr) - 1) / 2 + 1;
     dryDelay.prepare (maxDelay);
     wetDelay.prepare (maxDelay);
+    rawDelay.prepare (maxDelay);
+    rawBuf.setSize (2, maxBlock);
+    mixSm.reset (sr, 0.02);
+    mixSm.setCurrentAndTargetValue (pmix->load() * 0.01f);
+    phaseMatchSm.reset (sr, 0.02);
+    phaseMatchSm.setCurrentAndTargetValue (pphasematch->load() > 0.5f ? 1.0f : 0.0f);
 
     dryBuf.setSize (2, maxBlock);
     wetBuf.setSize (2, maxBlock);
@@ -522,6 +536,13 @@ void OTTerProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     }
 }
 
+static float blendAudio (float dry, float wet, float mix) noexcept
+{
+    if (mix <= 0.0f) return dry;
+    if (mix >= 1.0f) return wet;
+    return (1.0f - mix) * dry + mix * wet;
+}
+
 static void storeMax (std::atomic<float>& a, float v)
 {
     // One writer. A concurrent UI exchange can only lower this value.
@@ -573,9 +594,12 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
             firBanks[activeFirBank].high[mode].reset();
         }
         lr1.reset(); lr2.reset(); ap2.reset();
+        dryAp1.reset(); dryAp2.reset();
         const int D = mode == classic ? 0 : (tapsForMode (mode, sr) - 1) / 2;
         dryDelay.reset(); wetDelay.reset();
         dryDelay.setDelay (D); wetDelay.setDelay (D);
+        rawDelay.reset();
+        rawDelay.setDelay (D);
     }
 
     const bool msMode = pMS->load() > 0.5f && numCh == 2;
@@ -586,6 +610,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
         autoSm.setCurrentAndTargetValue (1.0f);
     }
 
+    float* raw[2] = { rawBuf.getWritePointer (0), rawBuf.getWritePointer (1) };
     float* dry[2] = { dryBuf.getWritePointer (0), dryBuf.getWritePointer (1) };
     float* wet[2] = { wetBuf.getWritePointer (0), wetBuf.getWritePointer (1) };
     float* band[numBands][2];
@@ -599,13 +624,17 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
     for (int i = 0; i < n; ++i)
     {
         const float g = inSm.getNextValue();
-        const float l = sanitiseSample (io[0][i]) * g;
-        const float r = numCh > 1 ? sanitiseSample (io[1][i]) * g : l;
+        const float rawL = sanitiseSample (io[0][i]);
+        const float rawR = numCh > 1 ? sanitiseSample (io[1][i]) : rawL;
+        const float l = rawL * g;
+        const float r = rawR * g;
         inPk = jmax (inPk, std::abs (l), std::abs (r));
 
         if (msMode) { wet[0][i] = 0.5f * (l + r); wet[1][i] = 0.5f * (l - r); }
         else        { wet[0][i] = l;              wet[1][i] = r; }
 
+        raw[0][i] = rawDelay.process (0, rawL);
+        raw[1][i] = rawDelay.process (1, rawR);
         dry[0][i] = dryDelay.process (0, l);
         dry[1][i] = dryDelay.process (1, r);
     }
@@ -618,6 +647,8 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
         lr1.setCutoffFrequency (f1);
         lr2.setCutoffFrequency (f2);
         ap2.setCutoffFrequency (f2);
+        dryAp1.setCutoffFrequency (f1);
+        dryAp2.setCutoffFrequency (f2);
 
         for (int c = 0; c < 2; ++c)
             for (int i = 0; i < n; ++i)
@@ -736,6 +767,8 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
     const bool deltaOn = pDelta->load() > 0.5f;
     const bool autoOn  = pAuto->load() > 0.5f && ! deltaOn;
     const bool clipOn  = pClip->load() > 0.5f;
+    mixSm.setTargetValue (pmix->load() * 0.01f);
+    phaseMatchSm.setTargetValue (pphasematch->load() > 0.5f ? 1.0f : 0.0f);
 
     float outPk = 0.0f;
     for (int i = 0; i < n; ++i)
@@ -762,6 +795,16 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
         ol *= g;
         orr *= g;
         if (clipOn) { ol = softClip (ol); orr = softClip (orr); }
+
+        const float phaseMatch = phaseMatchSm.getNextValue();
+        const float rawL = raw[0][i], rawR = raw[1][i];
+        const float matchedL = mode == classic ? dryAp2.processSample (0, dryAp1.processSample (0, rawL)) : rawL;
+        const float matchedR = mode == classic ? dryAp2.processSample (1, dryAp1.processSample (1, rawR)) : rawR;
+        const float mixDryL = blendAudio (rawL, matchedL, phaseMatch);
+        const float mixDryR = blendAudio (rawR, matchedR, phaseMatch);
+        const float mix = mixSm.getNextValue();
+        ol = blendAudio (mixDryL, ol, mix);
+        orr = blendAudio (mixDryR, orr, mix);
 
         outPk = jmax (outPk, std::abs (ol), std::abs (orr));
         io[0][i] = ol;
