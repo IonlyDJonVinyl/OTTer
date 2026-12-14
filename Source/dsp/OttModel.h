@@ -106,13 +106,15 @@ struct Band
     }
 
     // Gain in dB for an envelope (mean square) value; also returns its level in dB.
-    static float gainDb (int k, float e, const Settings& s, float& levelDb, float* upMeter = nullptr, float* downMeter = nullptr)
+    static float gainDb (int k, float e, const Settings& s, float& levelDb, float* upMeter = nullptr, float* downMeter = nullptr,
+                         float power = 0, int channel = 0)
     {
         const auto& c = bands[k];
         levelDb = 10.0f * std::log10 (std::max (e, 1.0e-20f));
         const float base = std::min (c.cu, s.ups * c.su * soft (c.wu, s.tu - levelDb));
         const float up = s.protection != nullptr ? s.protection->lift (base, levelDb) : base;
-        const float g = s.makeupDb + up - s.dns * soft (c.wd, levelDb - s.td);
+        const float cut = s.dns * soft (c.wd, levelDb - s.td);
+        const float g = s.makeupDb + up - (s.protection != nullptr ? s.protection->reduction (cut, power, channel) : cut);
         const float applied = std::max (c.gmin, g);
         if (upMeter != nullptr) *upMeter = std::max (*upMeter, up);
         if (downMeter != nullptr) *downMeter = std::max (*downMeter, std::max (0.0f, s.makeupDb + up - applied));
@@ -130,8 +132,9 @@ struct Band
             if (s.protection != nullptr) s.protection->advance();
             if (s.linked)
             {
-                env[0] = follow (env[0], 0.5f * (L[i] * L[i] + R[i] * R[i]), s);
-                const float g = dbToGain (gainDb (k, env[0], s, lvl, upMeter, downMeter)) * s.gain;
+                const float power = 0.5f * (L[i] * L[i] + R[i] * R[i]);
+                env[0] = follow (env[0], power, s);
+                const float g = dbToGain (gainDb (k, env[0], s, lvl, upMeter, downMeter, power, 0)) * s.gain;
                 det = std::max (det, lvl);
                 L[i] *= g;
                 R[i] *= g;
@@ -140,9 +143,9 @@ struct Band
             {
                 env[0] = follow (env[0], L[i] * L[i], s);
                 env[1] = follow (env[1], R[i] * R[i], s);
-                L[i] *= dbToGain (gainDb (k, env[0], s, lvl, upMeter, downMeter)) * s.gain;
+                L[i] *= dbToGain (gainDb (k, env[0], s, lvl, upMeter, downMeter, L[i] * L[i], 0)) * s.gain;
                 det = std::max (det, lvl);
-                R[i] *= dbToGain (gainDb (k, env[1], s, lvl, upMeter, downMeter)) * s.gain;
+                R[i] *= dbToGain (gainDb (k, env[1], s, lvl, upMeter, downMeter, R[i] * R[i], 1)) * s.gain;
                 det = std::max (det, lvl);
             }
             pk = std::max (pk, std::max (std::abs (L[i]), std::abs (R[i])));

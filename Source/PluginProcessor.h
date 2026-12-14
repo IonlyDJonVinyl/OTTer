@@ -30,6 +30,9 @@ namespace pid
     inline constexpr const char* maxUp = "maxUp";
     inline constexpr const char* noiseFloor = "noiseFloor";
     inline constexpr const char* noiseRange = "noiseRange";
+    inline constexpr const char* punch = "punch";
+    inline constexpr const char* onset = "onset";
+    inline constexpr const char* recovery = "recovery";
     // per band suffixes
     inline constexpr const char* thrDown = "thrdown";
     inline constexpr const char* thrUp   = "thrup";
@@ -147,6 +150,9 @@ private:
     std::atomic<float>* pmaxUp;
     std::atomic<float>* pnoiseFloor;
     std::atomic<float>* pnoiseRange;
+    std::atomic<float>* ppunch;
+    std::atomic<float>* ponset;
+    std::atomic<float>* precovery;
     std::atomic<float>* pEngine;
 
     // The control thread builds a free bank. The audio thread owns active and retiring banks.

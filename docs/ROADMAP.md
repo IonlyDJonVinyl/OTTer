@@ -61,7 +61,8 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 ### P1
 - [x] **Noise Guard** (switchable) and max upward gain.
   - Both engines apply a 0–60 dB cap before smoothstep weighting of upward gain only. Both switches default off. Legacy retains its original fade. Tested a floor sweep, quiet mid-band tone and above-transition recovery.
-- [ ] **Punch Protect.**
+- [x] **Punch Protect.**
+  - Tested rising 470 Hz tone at 0, 50 and 100 percent and settled level. No listening evaluation.
 - [ ] **True Mix.** Original dry vs. phase-matched dry.
 - [ ] **Auto Gain v2.** Freeze, learned mode, readout.
 - [ ] **True bypass, correct Delta.**

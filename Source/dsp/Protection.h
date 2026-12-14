@@ -8,14 +8,38 @@ struct Protection
 {
     juce::SmoothedValue<float> guard, floorDb, rangeDb, capDb;
 
+    struct Transient { float fast = 0, slow = 0, score = 0; } state[2];
+    juce::SmoothedValue<float> punch;
+    float fastRate = 0, slowRate = 0, scoreRate = 0, release = 0, threshold = 1;
+
+    // Compare 0.6 ms and 25 ms power estimates. A 1 ms attack smooths
+    // gain relief. The ceiling leaves strong downward compression engaged.
+    float reduction (float cut, float power, int channel) noexcept
+    {
+        if (punch.getCurrentValue() == 0.0f) return cut;
+        auto& e = state[channel];
+        e.fast += fastRate * (power - e.fast);
+        e.slow += slowRate * (power - e.slow);
+        const float ratio = e.fast / (e.slow + 1.0e-10f);
+        const float target = std::clamp ((ratio / threshold - 1.0f) * 0.5f, 0.0f, 1.0f);
+        e.score += (target > e.score ? scoreRate : release) * (target - e.score);
+        return cut - std::min (cut * 0.5f, 6.0f) * punch.getCurrentValue() * e.score;
+    }
+
     void prepare (double rate)
     {
-        for (auto* v : { &guard, &floorDb, &rangeDb, &capDb })
+        state[0] = state[1] = {};
+        fastRate = (float) -std::expm1 (-1.0 / (0.0006 * rate));
+        slowRate = (float) -std::expm1 (-1.0 / (0.025 * rate));
+        scoreRate = (float) -std::expm1 (-1.0 / (0.001 * rate));
+        for (auto* v : { &punch, &guard, &floorDb, &rangeDb, &capDb })
             v->reset (rate, 0.02);
     }
 
     void advance() noexcept
     {
+        if (punch.getNextValue() == 0.0f && state[0].fast + state[1].fast > 0.0f)
+            state[0] = state[1] = {};
         guard.getNextValue();
         floorDb.getNextValue();
         rangeDb.getNextValue();

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Punch Protect compares fast and slow per-band power. It temporarily relaxes up to half of downward reduction, capped at 6 dB. Amount defaults to zero. Onset threshold and recovery are adjustable.
 - Added Noise Guard, floor, transition and independent lift limit to the Nerd Zone. Version 3 restores absent parameters to defaults on older project recall.
 - Prepared paired FIR banks off the audio thread, with atomic handoff, history warmup, a 50 ms fade and a private partitioned convolution engine. Repeated the crossover matrix.
 - Replaced the detector-to-output estimate with measured dynamics gain. Editor captures use processed audio and opening an editor discards stale peaks.

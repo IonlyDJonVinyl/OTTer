@@ -537,6 +537,27 @@ static void guardChecks()
            String (baseline, 3) + " / " + String (guarded, 3) + " / " + String (capped, 3) + " dB");
 }
 
+static void punchChecks()
+{
+    const auto tone = sine (48000, 48000, 470, 0.5f);
+    auto render = [&] (float amount)
+    {
+        OTTerProcessor p;
+        setP (p, pid::mode, classic);
+        setP (p, bandId (1, pid::solo), 1);
+        setP (p, pid::punch, amount);
+        p.prepareToPlay (48000, 256);
+        return run (p, tone);
+    };
+    const auto base = render (0), half = render (50), full = render (100);
+    const auto attack = [&] (const AudioBuffer<float>& x) { return rmsDb (x, 96, 240); };
+    const float increase = attack (full) - attack (base);
+    const float sustain = rmsDb (full, 24000, 24000) - rmsDb (base, 24000, 24000);
+    check (increase > 0.5f && increase <= 6.01f && attack (half) > attack (base)
+           && attack (half) < attack (full) && std::abs (sustain) < 0.02f,
+           "punch attack and sustain", String (increase, 3) + " / " + String (sustain, 3) + " dB");
+}
+
 namespace vsott { int run (const StringArray& args); }
 
 using CrossoverResponse = std::array<std::complex<double>, numBands + 1>;
@@ -1021,6 +1042,7 @@ int main (int argc, char** argv)
     }
 
     modelChecks();
+    punchChecks();
     guardChecks();
     firChecks();
     meterChecks();

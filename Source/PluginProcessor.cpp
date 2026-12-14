@@ -117,6 +117,9 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
     layout.add (dB (pid::maxUp, "Maximum Upward Gain", 0.0f, 60.0f, 18.0f));
     layout.add (dB (pid::noiseFloor, "Noise Floor", -120.0f, -30.0f, -80.0f));
     layout.add (dB (pid::noiseRange, "Noise Transition", 1.0f, 36.0f, 12.0f));
+    layout.add (pct (pid::punch, "Punch Protect", 0.0f));
+    layout.add (dB (pid::onset, "Punch Sensitivity", 3.0f, 18.0f, 8.0f));
+    layout.add (skewed (pid::recovery, "Punch Recovery", 5.0f, 250.0f, 50.0f, 35.0f, "ms"));
     return layout;
 }
 
@@ -147,6 +150,9 @@ OTTerProcessor::OTTerProcessor()
     pmaxUp = apvts.getRawParameterValue (pid::maxUp);
     pnoiseFloor = apvts.getRawParameterValue (pid::noiseFloor);
     pnoiseRange = apvts.getRawParameterValue (pid::noiseRange);
+    ppunch = apvts.getRawParameterValue (pid::punch);
+    ponset = apvts.getRawParameterValue (pid::onset);
+    precovery = apvts.getRawParameterValue (pid::recovery);
     pEngine = apvts.getRawParameterValue (pid::engine);
 
     for (int b = 0; b < numBands; ++b)
@@ -245,6 +251,9 @@ void OTTerProcessor::updateProtection (bool snap)
     };
     for (auto& v : protection)
     {
+        set (v.punch, ppunch->load() * 0.01f);
+        v.threshold = std::pow (10.0f, ponset->load() * 0.1f);
+        v.release = otter::ottmodel::coef (0.001 * precovery->load(), sr);
         set (v.guard, pguard->load());
         set (v.floorDb, pnoiseFloor->load());
         set (v.rangeDb, pnoiseRange->load());

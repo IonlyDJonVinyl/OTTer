@@ -111,11 +111,12 @@ struct BandComp
     }
 
     // Static curve, in dB.
-    static float targetDb (float e, const Settings& s, float& levelDb)
+    static float targetDb (float e, const Settings& s, float& levelDb, float power = 0, int channel = 0)
     {
         levelDb = 20.0f * std::log10 (std::max (e, 1.0e-6f));
         float g = 0.0f;
-        if (levelDb > s.thrDown) g -= s.down * (levelDb - s.thrDown) * downSlope;
+        const float cut = s.down * std::max (0.0f, levelDb - s.thrDown) * downSlope;
+        g -= s.protection != nullptr ? s.protection->reduction (cut, power, channel) : cut;
         if (levelDb < s.thrUp)
         {
             // Noise-floor guard: fade the upward boost out between -80 and -100 dB,
@@ -149,7 +150,7 @@ struct BandComp
             if (s.linked)
             {
                 env[0] = follow (env[0], std::max (aL, aR), s);
-                const float g = smoothGain (0, targetDb (env[0], s, lvl), s);
+                const float g = smoothGain (0, targetDb (env[0], s, lvl, std::max (aL, aR) * std::max (aL, aR), 0), s);
                 det = std::max (det, lvl);
                 L[i] *= g;
                 R[i] *= g;
@@ -158,9 +159,9 @@ struct BandComp
             {
                 env[0] = follow (env[0], aL, s);
                 env[1] = follow (env[1], aR, s);
-                const float gL = smoothGain (0, targetDb (env[0], s, lvl), s);
+                const float gL = smoothGain (0, targetDb (env[0], s, lvl, aL * aL, 0), s);
                 det = std::max (det, lvl);
-                const float gR = smoothGain (1, targetDb (env[1], s, lvl), s);
+                const float gR = smoothGain (1, targetDb (env[1], s, lvl, aR * aR, 1), s);
                 det = std::max (det, lvl);
                 L[i] *= gL;
                 R[i] *= gR;
