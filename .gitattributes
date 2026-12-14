@@ -1,0 +1,6 @@
+* text=auto
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+# The mascot is supplied artwork: keep it byte-identical, never normalise line endings.
+assets/*.svg -text

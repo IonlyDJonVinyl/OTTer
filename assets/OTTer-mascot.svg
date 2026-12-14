@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="530" viewBox="0 0 1040 530">
+ <title>OTTer — smug otter mascot</title>
+ <desc>Hand-traced vector mascot based on the original OTTer concept, with orange accents and a transparent background.</desc>
+ <defs>
+  <linearGradient id="fur" x1="0" y1="0" x2="0.8" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#b48363"/><stop offset=".45" stop-color="#996d51"/><stop offset="1" stop-color="#78503c"/></linearGradient>
+  <linearGradient id="cream" x1=".2" y1="0" x2=".8" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#f9dec0"/><stop offset=".7" stop-color="#efd0ad"/><stop offset="1" stop-color="#d4ae8c"/></linearGradient>
+  <linearGradient id="paw" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#b4815e"/><stop offset="1" stop-color="#80533d"/></linearGradient>
+  <linearGradient id="blue" x1="0" y1="0" x2=".7" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#83ffff"/><stop offset="1" stop-color="#12dbea"/></linearGradient>
+  <linearGradient id="nose" x1="0" y1="0" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#434a50"/><stop offset="1" stop-color="#20272b"/></linearGradient>
+ </defs>
+ <!-- Cyan splash / die-cut silhouette, separately editable -->
+ <g id="cyan-accent">
+  <path fill="#10181c" d="M16 469 163 134 Q170 122 184 118 L272 84 Q333 40 410 29 Q479 15 535 17 Q603 -6 687 49 L738 47 Q776 45 784 112 Q852 137 862 195 Q877 260 799 351 Q967 357 1019 443 L1031 470Z"/>
+  <path fill="url(#blue)" d="M25 459 172 143 Q176 134 189 129 L271 96 Q331 52 406 39 Q474 27 532 28 Q600 6 690 58 L738 54 Q771 54 777 118 Q846 144 854 193 Q870 259 782 363 Q954 363 1016 450 L1024 465 L90 465Z"/>
+  <path fill="#247b88" d="M80 465 197 187 Q240 174 278 123 Q365 45 454 38 Q591 9 686 69 L743 65 Q759 84 763 126 Q826 151 839 196 Q856 258 764 372 Q950 369 1009 465Z"/>
+  <path fill="#18313c" d="M91 465 Q131 362 186 277 Q214 195 262 142 Q337 58 429 44 Q560 15 678 78 L741 72 Q750 91 751 132 Q822 161 829 208 Q840 263 755 374 Q929 376 1000 465Z"/>
+ </g>
+ <!-- The far shoulder / torso. Lower edge rests behind the host header. -->
+ <g id="body" stroke="#11191d" stroke-width="10" stroke-linejoin="round">
+  <path fill="url(#fur)" d="M694 379 Q744 374 801 382 Q899 383 950 417 Q988 437 1004 467 L751 467 Q718 446 700 426Z"/>
+  <path fill="#bd8a68" stroke="none" opacity=".55" d="M752 387 Q880 384 938 416 Q963 432 981 453 Q918 403 804 397Z"/>
+  <path fill="#644536" stroke="none" opacity=".45" d="M903 420 Q941 432 962 463 L983 463 Q954 431 903 420Z"/>
+ </g>
+ <!-- Main head silhouette traced from the original three-quarter pose. -->
+ <g id="head">
+  <path fill="url(#fur)" stroke="#10181c" stroke-width="10" stroke-linejoin="round" d="M126 466 Q141 428 161 410 L137 458 Q145 398 174 349 L143 377 Q166 323 179 289 Q151 271 151 241 Q152 202 186 192 Q204 186 226 184 Q263 119 326 83 Q380 49 436 39 Q486 27 540 48 L530 38 Q556 33 587 40 Q630 52 671 73 Q718 93 748 132 Q782 157 796 201 Q808 247 782 295 Q768 325 747 353 Q730 377 735 397 Q743 421 763 435 L750 431 Q775 445 789 467 L478 467 Q455 410 393 389 Q321 362 259 387 Q219 408 190 466Z"/>
+  <path fill="#83593f" d="M191 295 Q227 301 271 269 Q309 244 351 227 Q317 271 290 303 Q242 363 222 398 Q199 420 185 457 L161 461 Q174 412 201 377 L180 388 Q191 345 208 319 L184 334Z" opacity=".62"/>
+  <path fill="#cc9b76" opacity=".75" d="M235 178 Q275 111 345 73 Q400 44 456 40 Q505 37 535 49 Q478 41 435 49 Q349 63 282 135 L263 157 Q308 115 358 98 Q300 131 263 177Z"/>
+  <path fill="#e2af85" d="M252 162 Q298 98 379 61 Q406 49 438 46 Q365 66 322 99 Q286 124 252 162Z" opacity=".7"/>
+  <path fill="#76503d" d="M451 85 Q471 80 494 96 Q471 89 451 85Z M441 103 Q460 97 476 109 Q459 105 441 103Z M560 44 Q589 42 613 54 L586 51Z" opacity=".63"/>
+  <!-- Ear and soft ear highlights -->
+  <path fill="#9c6c4d" stroke="#11191d" stroke-width="7" stroke-linejoin="round" d="M250 199 Q221 184 194 195 Q158 207 161 243 Q164 280 205 292 Q215 295 226 294 Q192 284 183 261 Q176 240 192 230 Q213 214 245 233"/>
+  <path fill="#d5a27c" d="M248 201 Q220 190 196 203 Q173 214 171 237 Q172 255 183 267 Q176 249 182 231 Q196 208 224 207Z"/>
+  <path fill="#151c20" d="M184 246 Q189 223 214 229 Q233 230 248 242 Q230 242 222 269 Q201 266 193 253 L195 242Z"/>
+  <!-- Cream muzzle, cheeks and chest: continuous flowing silhouette -->
+  <path fill="url(#cream)" d="M338 381 Q351 349 388 316 Q426 278 459 253 L449 270 Q477 240 513 223 L500 238 Q543 204 586 184 Q618 162 653 157 Q698 147 729 153 Q766 160 781 197 Q799 240 773 291 Q756 319 743 345 Q727 372 731 393 Q735 410 748 425 L736 420 Q761 441 782 463 L492 463 Q476 423 439 405 Q398 389 374 388 L383 367 Q364 375 353 391Z"/>
+  <path fill="#fff0d4" opacity=".55" d="M398 321 Q445 280 495 258 Q553 220 602 202 Q649 187 675 186 Q698 194 704 208 Q635 202 582 233 Q508 256 452 301 Q422 327 401 353Z"/>
+  <path fill="#bd977c" d="M543 397 Q583 389 616 379 L603 391 Q647 378 679 356 L663 375 Q704 354 729 334 L716 351 Q741 337 758 307 Q749 333 737 357 Q726 383 735 403 L723 394 L714 403 L714 389 L696 404 L701 388 Q679 401 662 406 L669 391 Q644 402 623 407 L629 396 Q604 405 578 403 L587 394 Q565 400 543 397Z" opacity=".9"/>
+  <path fill="#c69b78" opacity=".65" d="M434 379 Q457 390 476 413 Q455 403 446 401 L467 423 Q449 414 433 402 L448 421 Q427 404 417 394Z M497 427 Q512 444 521 462 L508 462 Q503 446 497 427Z"/>
+  <path fill="#211b18" d="M464 344 Q480 369 507 377 Q489 367 489 358 Q513 373 546 376 Q526 383 500 375 L511 384 Q480 379 467 359Z M704 418 Q729 425 741 451 Q728 437 716 430Z M696 434 Q707 437 718 450 Q704 444 696 434Z"/>
+  <!-- Small tapered face lines, not geometric hatching -->
+  <path fill="#211b18" d="M378 323 Q436 267 516 239 Q519 240 516 244 Q450 268 407 302 L426 281 Q397 300 378 323Z M405 347 Q445 286 510 260 Q514 260 511 264 Q482 280 469 299 L459 317 Q465 296 472 288 Q436 307 405 347Z"/>
+ </g>
+ <!-- Pixel sunglasses are intentionally geometric; all animal contours are organic. -->
+ <g id="sunglasses">
+  <path fill="#0c1216" d="M234 184 L734 60 Q751 56 758 77 L766 98 L750 105 L754 124 L739 127 L742 140 L716 147 L708 136 L688 141 L685 128 L664 133 L658 119 L638 124 L632 109 L579 122 L583 137 L566 142 L570 153 L552 157 L555 170 L538 174 L540 186 L426 216 L422 204 L403 208 L398 195 L380 198 L375 185 L357 189 L350 158 L235 201 Q226 200 220 194Z"/>
+  <path fill="#172025" d="M252 181 L735 63 Q749 61 753 72 L353 165 L253 193Z" opacity=".6"/>
+  <g fill="#f7f8f6" transform="rotate(-14 453 164)"><path d="M403 135h19v19h-19z M422 154h19v19h-19z M441 135h19v19h-19z M441 173h19v19h-19z M460 154h19v19h-19z M479 173h19v19h-19z"/></g>
+  <g fill="#f7f8f6" transform="rotate(-14 679 112)"><path d="M651 85h18v18h-18z M669 103h18v18h-18z M687 121h18v18h-18z"/></g>
+ </g>
+ <!-- Nose, mouth and smug smile -->
+ <g id="expression">
+  <path fill="#10171b" d="M590 165 Q613 137 657 133 Q689 130 707 144 Q726 157 714 174 Q705 186 681 199 Q671 205 674 221 L666 229 L661 205 Q660 199 645 197 Q609 194 590 184 Q580 178 590 165Z"/>
+  <path fill="url(#nose)" d="M599 165 Q623 141 660 141 Q690 137 707 150 Q721 165 695 182 Q680 190 673 197 Q667 188 644 190 Q612 188 599 178 Q593 173 599 165Z"/>
+  <path fill="#69747a" opacity=".62" d="M603 164 Q625 145 660 144 Q685 141 696 148 Q662 146 632 155 Q615 160 603 164Z"/>
+  <path fill="#10171b" d="M619 186 Q613 178 623 173 Q636 167 645 180 L647 190Z M682 185 Q682 167 694 160 Q705 154 704 165 Q697 177 682 185Z"/>
+  <path fill="#10171b" d="M665 222 Q678 218 691 221 Q726 223 747 244 L752 235 Q752 252 746 261 Q742 249 730 243 Q703 228 677 233 Q654 235 627 257 Q596 281 576 289 Q561 293 553 285 Q548 278 555 276 Q561 284 574 280 Q598 273 625 249 Q647 229 665 222Z"/>
+ </g>
+ <!-- Whiskers as tapered curved filled paths with fine dark roots -->
+ <g id="whiskers">
+  <path fill="#201b18" d="M510 220 Q517 217 521 221 Q522 225 514 226Z M505 239 Q514 236 516 240 Q515 244 505 244Z M756 176 Q768 174 772 180 L758 184 Q752 183 756 176Z M765 194 Q775 193 780 199 Q773 202 765 200Z M770 214 Q779 213 783 219 L774 222Z"/>
+  <g fill="#fff6e6">
+   <path d="M516 221 Q405 224 293 286 Q380 228 451 224 Q488 220 516 221Z"/>
+   <path d="M511 240 Q402 262 312 342 Q373 266 466 247 Q494 240 511 240Z"/>
+   <path d="M478 262 Q407 294 351 343 Q402 285 478 262Z" opacity=".8"/>
+   <path d="M759 178 Q838 154 914 180 Q919 182 915 182 Q841 161 759 182Z"/>
+   <path d="M768 197 Q851 196 920 229 Q924 233 919 231 Q847 203 768 201Z"/>
+   <path d="M774 216 Q841 237 887 296 Q889 300 884 296 Q831 241 774 220Z"/>
+  </g>
+ </g>
+ <!-- Foreground relaxed paw: curls down over the header edge -->
+ <g id="foreground-paw">
+  <path fill="url(#paw)" stroke="#10171b" stroke-width="11" stroke-linejoin="round" d="M184 466 Q211 418 254 393 Q305 360 364 374 Q412 384 453 414 Q485 437 491 465 Q499 490 476 509 Q462 524 442 519 Q423 520 407 504 Q387 481 372 478 Q356 473 334 474 L184 474Z"/>
+  <path fill="#d9a681" d="M207 449 Q239 402 292 385 Q333 373 371 384 Q410 393 443 417 Q414 400 377 395 Q341 386 301 398 Q248 411 207 449Z" opacity=".8"/>
+  <path fill="#b58361" d="M239 422 Q263 400 292 395 L279 403 Q258 410 239 422Z M380 394 Q431 403 464 444 Q475 461 475 479 Q463 451 442 433 Q416 410 380 394Z" opacity=".65"/>
+  <path fill="#161b1d" d="M428 468 Q449 481 448 516 L437 518 Q441 490 428 468Z M448 453 Q474 467 478 490 Q479 505 469 511 L462 514 Q473 489 448 453Z"/>
+ </g>
+ <!-- Orange meme emphasis strokes (lime in the first concept) -->
+ <g id="orange-emphasis" fill="#ff8a2b" stroke="#181d20" stroke-width="3" stroke-linejoin="round">
+  <path d="M897 115 938 39 966 56 904 121Z"/>
+  <path d="M926 141 992 79 1012 105 930 147Z"/>
+  <path d="M946 170 1011 148 1014 174 947 177Z"/>
+ </g>
+</svg>

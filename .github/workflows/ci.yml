@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Configure
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Build tests + VST3
+        run: cmake --build build --config Release --target OTTerTests OTTer_VST3 --parallel
+
+      - name: DSP checks
+        run: |
+          $exe = Get-ChildItem -Recurse build -Filter OTTerTests.exe | Select-Object -First 1
+          & $exe.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OTTer-VST3-windows
+          path: build/OTTer_artefacts/Release/VST3/OTTer.vst3

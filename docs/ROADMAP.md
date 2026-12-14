@@ -1,0 +1,58 @@
+# OTTer roadmap
+
+The full requirements are in [`BRIEF.md`](BRIEF.md). This file tracks what is done, what is next, and what the code audit found.
+Status words:
+
+| Word | Meaning |
+|---|---|
+| implemented | the code exists |
+| compiled | it builds |
+| tested | an automated check passes |
+| measured | numbers come from a test run |
+| auditioned | a human listened to it |
+
+## Baseline (v1.0, before the DSP overhaul)
+- [x] **3-band split, three crossover modes.** Linear Phase HQ (4095 taps @48k), Linear Phase Lite (1023 taps) and Classic (LR4 with allpass alignment). *Tested:* the linear modes null at −156 dB and report latency 2047/511; Classic reports 0 ms latency.
+- [x] **Up/down band compressor.** Per-band thresholds, amounts, attack, release, gain and solo.
+- [x] **Auto gain.** 1 s RMS, dry vs. processed. *Tested:* within ±0.05 dB on noise.
+- [x] **Signal options.** M/S, delta, soft clipper.
+- [x] **Presets.** Seven presets plus Certified Otter Mode (snapshot and restore). *Tested.*
+- [x] **UI.** Header with the user's mascot SVG, six knobs, three band meters with draggable thresholds, Nerd Zone.
+- [x] **GitHub-ready.** `.gitignore`, `.gitattributes`, JUCE as a submodule, CI (`.github/workflows/ci.yml`), `AGENTS.md`.
+
+## Code audit (inspection only, not yet measured)
+These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.cpp`. Each must be confirmed by a test before it is fixed.
+
+1. **Depth is a dry/wet crossfade** (`dry + depth·(wet − dry)`), but the brief requires Depth ≠ Mix.
+   - In Classic mode the dry path is not phase-matched to the LR4/allpass-rotated wet path, so Depth below 100 % comb-filters around the crossovers.
+2. **The detector is a peak follower on max(|L|,|R|).** The reference uses stereo-linked mean-square detection.
+3. **The curve is fixed at 30:1 down and 3:1 up, with +30 dB maximum boost.** This is not derived from the reference.
+4. **Classic has hidden enhancements that cannot be switched off.**
+   - A noise-floor fade at −80…−100 dB.
+   - Asymmetric gain smoothing: gain drops instantly and only rises at release speed.
+   - The brief requires Classic to be the unmodified baseline, with such features switchable.
+5. **Time scales attack and release equally** (0.1×…10×). The reference ties Time mainly to release.
+6. **Delta is output − original dry.** In Classic mode it therefore contains crossover phase rotation, not just dynamics.
+7. **Band solo switches hard** with no smoothing, so it can click. **Mode switches reset the filters**, so they can click.
+8. **No true Mix, Noise Guard switch, Punch Protect, Stereo Link amount, branch bypass, mute, true bypass or A/B yet.**
+
+## Next milestones (in order; see BRIEF.md phase 22)
+### P0: correctness
+- [ ] **Phase 1.** Study the Faust `co.xfer_ott` reference, pin its revision and write `OTT_REFERENCE_ANALYSIS.md`.
+- [ ] **Faust-derived Classic engine.** Mean-square stereo-linked detection, reference curves, knees, Time→release and depth-dependent makeup. Classic must have no hidden enhancements.
+- [ ] **Reference comparison harness.** Static transfer curves, OTTer vs. a reference implementation, with median, max and p95 error.
+- [ ] **Crossover measurements.** Magnitude, phase, group delay and reconstruction at several sample rates.
+- [ ] **Latency.** Actual vs. reported, for every mode.
+- [ ] **Meters.** Show real DSP state.
+- [ ] **Real-time safety.** Review `processBlock`.
+### P1
+- [ ] **Noise Guard** (switchable) and max upward gain.
+- [ ] **Punch Protect.**
+- [ ] **True Mix.** Original dry vs. phase-matched dry.
+- [ ] **Auto Gain v2.** Freeze, learned mode, readout.
+- [ ] **True bypass, correct Delta.**
+- [ ] **Thresholds.** Independent thresholds plus gap.
+- [ ] **Stereo Link.**
+- [ ] **Per-band controls.** Dynamics bypass, branch bypass, mute.
+### P2 / P3
+See BRIEF.md phase 22.

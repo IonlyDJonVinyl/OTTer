@@ -1,0 +1,167 @@
+#include "NerdZone.h"
+#include "Layout.h"
+#include "../PluginProcessor.h"
+
+using namespace juce;
+using namespace otter::theme;
+
+namespace otter::ui
+{
+static constexpr const char* columnNames[4] = { "UP", "DOWN", "ATTACK", "RELEASE" };
+static constexpr int matrixLeft = 40;   // room for the row letters
+
+NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
+{
+    auto& s = proc.apvts;
+    xLow  = std::make_unique<LabeledKnob> (s, pid::xlow, "Low X-Over", fmtHz,
+                                           "Crossover between LOW and MID.", LabeledKnob::Size::big);
+    xHigh = std::make_unique<LabeledKnob> (s, pid::xhigh, "High X-Over", fmtHz,
+                                           "Crossover between MID and HIGH.", LabeledKnob::Size::big);
+    addAndMakeVisible (*xLow);
+    addAndMakeVisible (*xHigh);
+
+    const char* ids[4]  = { pid::upAmt, pid::downAmt, pid::attack, pid::release };
+    const char* tips[4] = { "Upward depth for this band (times the big UPWARD knob).",
+                            "Downward depth for this band (times the big DOWNWARD knob).",
+                            "Attack for this band (times TIME).",
+                            "Release for this band (times TIME)." };
+    for (int b = 0; b < numBands; ++b)
+        for (int k = 0; k < 4; ++k)
+        {
+            matrix[b][k] = std::make_unique<LabeledKnob> (s, bandId (b, ids[k]), String(), k < 2 ? fmtPct : fmtMs,
+                                                          tips[k], LabeledKnob::Size::mini);
+            addAndMakeVisible (*matrix[b][k]);
+        }
+
+    refreshReadouts();
+}
+
+void NerdZone::refreshReadouts()
+{
+    const int lat = proc.getLatencySamples();
+    const double sr = proc.getSampleRate() > 0 ? proc.getSampleRate() : 48000.0;
+    String l = lat == 0 ? String ("0 smp") : String (lat) + " smp  /  " + String (1000.0 * lat / sr, 1) + " ms";
+    const float ag = proc.meters.autoGainDb.load();
+    String a = proc.apvts.getRawParameterValue (pid::autoGain)->load() > 0.5f ? fmtDb (ag) : String ("off");
+    static const char* modeNames[] = { "Linear Phase HQ", "Linear Phase Lite", "Classic" };
+    String m = modeNames[jlimit (0, 2, (int) proc.apvts.getRawParameterValue (pid::mode)->load())];
+
+    if (l != latencyText || a != autoGainText || m != modeText)
+    {
+        latencyText = l; autoGainText = a; modeText = m;
+        repaint (0, 0, getWidth(), layout::knobsY);
+    }
+}
+
+void NerdZone::resized()
+{
+    using namespace layout;
+    const int w = getWidth();
+
+    // crossover knobs share the main knob row
+    const int kw = 98;
+    xLow->setBounds (w / 2 - kw - 8, knobsY, kw, knobsH);
+    xHigh->setBounds (w / 2 + 8, knobsY, kw, knobsH);
+
+    // matrix rows line up with the band meters (HIGH on top)
+    const int colW = (w - matrixLeft - 14) / 4;
+    for (int b = 0; b < numBands; ++b)
+    {
+        const int row = numBands - 1 - b;
+        const int y = rowTop (row) - 4;
+        for (int k = 0; k < 4; ++k)
+            matrix[b][k]->setBounds (matrixLeft + k * colW, y, colW, rowH + 8);
+    }
+}
+
+void NerdZone::paint (Graphics& g)
+{
+    using namespace layout;
+    const auto b = getLocalBounds().toFloat();
+
+    // engineering-paper grid: the zone's own personality
+    g.setColour (Colours::white.withAlpha (0.018f));
+    for (float x = 8.0f; x < b.getWidth(); x += 12.0f) g.drawVerticalLine ((int) x, 0.0f, b.getHeight());
+    for (float y = 8.0f; y < b.getHeight(); y += 12.0f) g.drawHorizontalLine ((int) y, 0.0f, b.getWidth());
+
+    // title block, same height as the main header
+    auto title = Rectangle<float> (14.0f, (float) headerY, b.getWidth() - 28.0f, (float) headerH);
+    g.setColour (col::panel.withAlpha (0.85f));
+    g.fillRoundedRectangle (title, 6.0f);
+    g.setColour (col::lineSoft);
+    g.drawRoundedRectangle (title.reduced (0.5f), 6.0f, 1.0f);
+
+    // nerd glasses glyph
+    {
+        const float gx = title.getX() + 18.0f, gy = title.getY() + 26.0f;
+        g.setColour (col::orange);
+        g.drawRoundedRectangle (gx, gy, 18.0f, 12.0f, 3.0f, 2.2f);
+        g.drawRoundedRectangle (gx + 24.0f, gy, 18.0f, 12.0f, 3.0f, 2.2f);
+        g.drawLine (gx + 18.0f, gy + 4.0f, gx + 24.0f, gy + 4.0f, 2.2f);
+        g.fillRect (gx + 19.5f, gy + 3.0f, 3.0f, 5.0f); // the tape
+    }
+
+    g.setColour (col::text);
+    g.setFont (font (26.0f, Weight::bold, 0.04f));
+    g.drawText ("NERD ZONE", Rectangle<float> (title.getX() + 72.0f, title.getY() + 16.0f, 220.0f, 32.0f),
+                Justification::centredLeft, false);
+    g.setColour (col::textDim);
+    g.setFont (font (11.5f, Weight::regular));
+    g.drawText ("for people who read the manual", Rectangle<float> (title.getX() + 72.0f, title.getY() + 46.0f, 220.0f, 16.0f),
+                Justification::centredLeft, false);
+
+    // engine readouts
+    auto rows = Rectangle<float> (title.getX() + 18.0f, title.getY() + 74.0f, title.getWidth() - 36.0f, 48.0f);
+    auto readout = [&] (const String& k, const String& v, Rectangle<float> r)
+    {
+        g.setColour (col::textFaint);
+        g.setFont (font (10.0f, Weight::semibold, 0.14f));
+        g.drawText (k, r, Justification::centredLeft, false);
+        g.setColour (col::text);
+        g.setFont (font (12.0f, Weight::regular));
+        g.drawText (v, r, Justification::centredRight, false);
+    };
+    const float rh = rows.getHeight() / 3.0f;
+    readout ("CROSSOVER", modeText, rows.removeFromTop (rh));
+    readout ("LATENCY", latencyText, rows.removeFromTop (rh));
+    readout ("AUTO GAIN", autoGainText, rows.removeFromTop (rh));
+
+    // section captions
+    auto caption = [&] (const String& text, float y)
+    {
+        g.setColour (col::textFaint);
+        g.setFont (font (10.0f, Weight::semibold, 0.18f));
+        g.drawText (text, Rectangle<float> (16.0f, y, 200.0f, 14.0f), Justification::centredLeft, false);
+        GlyphArrangement ga;
+        ga.addLineOfText (font (10.0f, Weight::semibold, 0.18f), text, 0, 0);
+        const float tw = ga.getBoundingBox (0, -1, false).getWidth();
+        g.setColour (col::lineSoft);
+        g.drawHorizontalLine (roundToInt (y + 7.0f), 16.0f + tw + 8.0f, b.getWidth() - 16.0f);
+    };
+    caption ("CROSSOVER", (float) stripY + 12.0f);
+    caption ("PER BAND", (float) chipsY);
+
+    // matrix column headers
+    const float colW = (b.getWidth() - matrixLeft - 14.0f) / 4.0f;
+    g.setFont (font (10.0f, Weight::semibold, 0.14f));
+    g.setColour (col::textDim);
+    for (int k = 0; k < 4; ++k)
+        g.drawText (columnNames[k], Rectangle<float> (matrixLeft + k * colW, (float) bandsY - 20.0f, colW, 14.0f),
+                    Justification::centred, false);
+
+    // row letters + separators
+    const char* letters[3] = { "H", "M", "L" };
+    for (int row = 0; row < 3; ++row)
+    {
+        const float y = (float) rowTop (row);
+        g.setColour (col::text);
+        g.setFont (font (18.0f, Weight::bold));
+        g.drawText (letters[row], Rectangle<float> (12.0f, y, 24.0f, (float) rowH), Justification::centred, false);
+        if (row < 2)
+        {
+            g.setColour (col::lineSoft);
+            g.drawHorizontalLine (roundToInt (y + rowH + rowGap * 0.5f), 14.0f, b.getWidth() - 14.0f);
+        }
+    }
+}
+} // namespace otter::ui

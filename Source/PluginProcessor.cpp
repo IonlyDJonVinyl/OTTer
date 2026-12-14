@@ -1,0 +1,560 @@
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+using namespace juce;
+
+namespace otter
+{
+int tapsForMode (int mode, double sampleRate)
+{
+    if (mode == classic) return 0;
+    const int base = (mode == linearHQ) ? 4095 : 1023;
+    int n = (int) std::lround (base * sampleRate / 48000.0);
+    n = jmax (63, n);
+    if ((n & 1) == 0) ++n;
+    return n;
+}
+
+struct BandDefaults { float thrDown, thrUp, att, rel, gain; };
+static constexpr BandDefaults bandDefaults[numBands] = {
+    { -32.0f, -40.0f, 15.0f, 180.0f, 3.0f },  // low
+    { -30.0f, -40.0f,  8.0f, 120.0f, 2.0f },  // mid
+    { -33.0f, -42.0f,  3.0f,  80.0f, 3.0f },  // high
+};
+} // namespace otter
+
+//==============================================================================
+AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
+{
+    using namespace otter;
+    AudioProcessorValueTreeState::ParameterLayout layout;
+
+    auto pct = [] (const String& id, const String& name, float def)
+    {
+        return std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name,
+                   NormalisableRange<float> (0.0f, 100.0f, 0.1f), def,
+                   AudioParameterFloatAttributes().withLabel ("%"));
+    };
+    auto dB = [] (const String& id, const String& name, float lo, float hi, float def)
+    {
+        return std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name,
+                   NormalisableRange<float> (lo, hi, 0.1f), def,
+                   AudioParameterFloatAttributes().withLabel ("dB"));
+    };
+    auto skewed = [] (const String& id, const String& name, float lo, float hi, float centre,
+                      float def, const String& unit)
+    {
+        NormalisableRange<float> r (lo, hi);
+        r.setSkewForCentre (centre);
+        return std::make_unique<AudioParameterFloat> (ParameterID { id, 1 }, name, r, def,
+                   AudioParameterFloatAttributes().withLabel (unit));
+    };
+
+    layout.add (pct (pid::depth, "Depth", 100.0f));
+    layout.add (pct (pid::time, "Time", 50.0f));
+    layout.add (pct (pid::upward, "Upward", 100.0f));
+    layout.add (pct (pid::downward, "Downward", 100.0f));
+    layout.add (dB (pid::inGain, "In Gain", -24.0f, 24.0f, 0.0f));
+    layout.add (dB (pid::outGain, "Out Gain", -24.0f, 24.0f, 0.0f));
+
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::mode, 1 }, "Crossover Mode",
+                    StringArray { "Linear Phase HQ", "Linear Phase Lite", "Classic (0 latency)" }, 0));
+    layout.add (skewed (pid::xlow, "Crossover Low", 20.0f, 1000.0f, 150.0f, 88.0f, "Hz"));
+    layout.add (skewed (pid::xhigh, "Crossover High", 300.0f, 16000.0f, 2500.0f, 2500.0f, "Hz"));
+
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::ms, 1 }, "Mid/Side", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::autoGain, 1 }, "Auto Gain", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::clip, 1 }, "Clipper", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::delta, 1 }, "Delta", false));
+
+    for (int b = 0; b < numBands; ++b)
+    {
+        const auto& d = bandDefaults[b];
+        const String n (bandNames[b]);
+        layout.add (dB (bandId (b, pid::thrDown), n + " Down Thresh", -60.0f, 0.0f, d.thrDown));
+        layout.add (dB (bandId (b, pid::thrUp), n + " Up Thresh", -80.0f, 0.0f, d.thrUp));
+        layout.add (pct (bandId (b, pid::downAmt), n + " Down Amount", 100.0f));
+        layout.add (pct (bandId (b, pid::upAmt), n + " Up Amount", 100.0f));
+        layout.add (skewed (bandId (b, pid::attack), n + " Attack", 0.1f, 200.0f, 10.0f, d.att, "ms"));
+        layout.add (skewed (bandId (b, pid::release), n + " Release", 5.0f, 2000.0f, 150.0f, d.rel, "ms"));
+        layout.add (dB (bandId (b, pid::gain), n + " Gain", -24.0f, 24.0f, d.gain));
+        layout.add (std::make_unique<AudioParameterBool> (ParameterID { bandId (b, pid::solo), 1 }, n + " Solo", false));
+    }
+
+    return layout;
+}
+
+//==============================================================================
+OTTerProcessor::OTTerProcessor()
+    : AudioProcessor (BusesProperties()
+                          .withInput ("Input", AudioChannelSet::stereo(), true)
+                          .withOutput ("Output", AudioChannelSet::stereo(), true)),
+      apvts (*this, nullptr, "OTTer", createLayout())
+{
+    using namespace otter;
+
+    pDepth = apvts.getRawParameterValue (pid::depth);
+    pTime  = apvts.getRawParameterValue (pid::time);
+    pUp    = apvts.getRawParameterValue (pid::upward);
+    pDown  = apvts.getRawParameterValue (pid::downward);
+    pIn    = apvts.getRawParameterValue (pid::inGain);
+    pOut   = apvts.getRawParameterValue (pid::outGain);
+    pMode  = apvts.getRawParameterValue (pid::mode);
+    pXLow  = apvts.getRawParameterValue (pid::xlow);
+    pXHigh = apvts.getRawParameterValue (pid::xhigh);
+    pMS    = apvts.getRawParameterValue (pid::ms);
+    pAuto  = apvts.getRawParameterValue (pid::autoGain);
+    pClip  = apvts.getRawParameterValue (pid::clip);
+    pDelta = apvts.getRawParameterValue (pid::delta);
+
+    for (int b = 0; b < numBands; ++b)
+    {
+        auto& p = bandP[b];
+        p.thrDown = apvts.getRawParameterValue (bandId (b, pid::thrDown));
+        p.thrUp   = apvts.getRawParameterValue (bandId (b, pid::thrUp));
+        p.downAmt = apvts.getRawParameterValue (bandId (b, pid::downAmt));
+        p.upAmt   = apvts.getRawParameterValue (bandId (b, pid::upAmt));
+        p.attack  = apvts.getRawParameterValue (bandId (b, pid::attack));
+        p.release = apvts.getRawParameterValue (bandId (b, pid::release));
+        p.gain    = apvts.getRawParameterValue (bandId (b, pid::gain));
+        p.solo    = apvts.getRawParameterValue (bandId (b, pid::solo));
+    }
+
+    for (int m = 0; m < 2; ++m)
+    {
+        convLow[m]  = std::make_unique<dsp::Convolution> (convQueue);
+        convHigh[m] = std::make_unique<dsp::Convolution> (convQueue);
+    }
+
+    ap2.setType (dsp::LinkwitzRileyFilterType::allpass);
+    updateReportedLatency();
+    startTimerHz (20);
+}
+
+OTTerProcessor::~OTTerProcessor()
+{
+    stopTimer();
+}
+
+bool OTTerProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    const auto out = layouts.getMainOutputChannelSet();
+    if (out != AudioChannelSet::mono() && out != AudioChannelSet::stereo())
+        return false;
+    return layouts.getMainInputChannelSet() == out;
+}
+
+//==============================================================================
+void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
+{
+    using namespace otter;
+    sr = sampleRate;
+    maxBlock = jmax (16, samplesPerBlock);
+
+    const dsp::ProcessSpec spec { sr, (uint32) maxBlock, 2 };
+    for (int m = 0; m < 2; ++m)
+    {
+        convLow[m]->prepare (spec);
+        convHigh[m]->prepare (spec);
+    }
+    lr1.prepare (spec);
+    lr2.prepare (spec);
+    ap2.prepare (spec);
+
+    const int maxDelay = (tapsForMode (linearHQ, sr) - 1) / 2 + 1;
+    dryDelay.prepare (maxDelay);
+    wetDelay.prepare (maxDelay);
+
+    dryBuf.setSize (2, maxBlock);
+    wetBuf.setSize (2, maxBlock);
+    for (auto& b : bandBuf) b.setSize (2, maxBlock);
+    for (auto& c : comps) c.reset();
+
+    inSm.reset (sr, 0.02);    inSm.setCurrentAndTargetValue (Decibels::decibelsToGain (pIn->load()));
+    outSm.reset (sr, 0.02);   outSm.setCurrentAndTargetValue (Decibels::decibelsToGain (pOut->load()));
+    depthSm.reset (sr, 0.02); depthSm.setCurrentAndTargetValue (pDepth->load() * 0.01f);
+    autoSm.reset (sr, 0.3);   autoSm.setCurrentAndTargetValue (1.0f);
+
+    autoCoef = (float) std::exp (-1.0 / (1.0 * sr)); // ~1 s RMS window
+    msDry = msOut = 0.0f;
+    lastMode = -1;
+
+    rebuildCrossoverNow();
+    updateReportedLatency();
+}
+
+void OTTerProcessor::getCrossoverFreqs (float& f1, float& f2) const
+{
+    f2 = jlimit (200.0f, (float) (sr * 0.45), pXHigh->load());
+    f1 = jlimit (20.0f, f2 / 1.5f, pXLow->load());
+}
+
+void OTTerProcessor::rebuildCrossoverNow()
+{
+    using namespace otter;
+    const ScopedLock sl (designLock);
+
+    float f1, f2;
+    getCrossoverFreqs (f1, f2);
+
+    for (int m = 0; m < 2; ++m)
+    {
+        const int N = tapsForMode (m, sr);
+        const int M = (N - 1) / 2;
+        const auto lp1 = designLowpass (sr, f1, N);
+        const auto lp2 = designLowpass (sr, f2, N);
+
+        AudioBuffer<float> lo (2, N), hi (2, N);
+        for (int n = 0; n < N; ++n)
+        {
+            const float h = -lp2[(size_t) n] + (n == M ? 1.0f : 0.0f);
+            for (int c = 0; c < 2; ++c)
+            {
+                lo.setSample (c, n, lp1[(size_t) n]);
+                hi.setSample (c, n, h);
+            }
+        }
+
+        convLow[m]->loadImpulseResponse (std::move (lo), sr, dsp::Convolution::Stereo::yes,
+                                         dsp::Convolution::Trim::no, dsp::Convolution::Normalise::no);
+        convHigh[m]->loadImpulseResponse (std::move (hi), sr, dsp::Convolution::Stereo::yes,
+                                          dsp::Convolution::Trim::no, dsp::Convolution::Normalise::no);
+    }
+
+    loadedF1 = f1;
+    loadedF2 = f2;
+    loadedSr = sr;
+}
+
+void OTTerProcessor::updateReportedLatency()
+{
+    const int mode = jlimit (0, 2, (int) pMode->load());
+    const int lat = mode == otter::classic ? 0 : (otter::tapsForMode (mode, sr) - 1) / 2;
+    if (lat != getLatencySamples())
+        setLatencySamples (lat);
+}
+
+void OTTerProcessor::timerCallback()
+{
+    float f1, f2;
+    getCrossoverFreqs (f1, f2);
+    if (std::abs (f1 - loadedF1) > 0.05f || std::abs (f2 - loadedF2) > 0.05f || sr != loadedSr)
+        rebuildCrossoverNow();
+    updateReportedLatency();
+}
+
+void OTTerProcessor::setParam (const String& id, float v)
+{
+    if (auto* p = apvts.getParameter (id))
+    {
+        p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 (v));
+        p->endChangeGesture();
+    }
+}
+
+StringArray OTTerProcessor::getPresetNames()
+{
+    return { "Init (OTT-ish)", "Absolutely Cooked", "Subtle Otter", "Glue Bus",
+             "Hi-hat Sizzle", "Bass Enforcer", "What Does It Even Do? (Delta)" };
+}
+
+void OTTerProcessor::applyPreset (int index)
+{
+    using namespace otter;
+    currentPreset = index;
+    resetAutoGain = true; // old loudness ratio means nothing for new settings
+
+    for (auto* p : getParameters())
+        if (auto* rp = dynamic_cast<RangedAudioParameter*> (p))
+        {
+            rp->beginChangeGesture();
+            rp->setValueNotifyingHost (rp->getDefaultValue());
+            rp->endChangeGesture();
+        }
+
+    auto allBands = [this] (const char* suffix, float v)
+    {
+        for (int b = 0; b < numBands; ++b) setParam (bandId (b, suffix), v);
+    };
+
+    switch (index)
+    {
+        case 1: // Absolutely Cooked
+            setParam (pid::time, 35.0f);
+            setParam (pid::clip, 1.0f);
+            allBands (pid::thrDown, -42.0f);
+            allBands (pid::thrUp, -42.0f);
+            allBands (pid::gain, 6.0f);
+            break;
+        case 2: // Subtle Otter
+            setParam (pid::depth, 30.0f);
+            setParam (pid::upward, 60.0f);
+            setParam (pid::autoGain, 1.0f);
+            break;
+        case 3: // Glue Bus
+            setParam (pid::depth, 25.0f);
+            setParam (pid::upward, 30.0f);
+            setParam (pid::time, 70.0f);
+            setParam (pid::autoGain, 1.0f);
+            break;
+        case 4: // Hi-hat Sizzle
+            setParam (pid::depth, 60.0f);
+            setParam (bandId (0, pid::downAmt), 30.0f);
+            setParam (bandId (0, pid::upAmt), 0.0f);
+            setParam (bandId (1, pid::upAmt), 40.0f);
+            setParam (bandId (2, pid::thrUp), -50.0f);
+            setParam (bandId (2, pid::gain), 5.0f);
+            break;
+        case 5: // Bass Enforcer
+            setParam (pid::depth, 70.0f);
+            setParam (pid::xlow, 120.0f);
+            setParam (pid::clip, 1.0f);
+            setParam (bandId (0, pid::gain), 5.0f);
+            setParam (bandId (2, pid::upAmt), 20.0f);
+            break;
+        case 6: // Delta
+            setParam (pid::delta, 1.0f);
+            break;
+        default:
+            break;
+    }
+}
+
+void OTTerProcessor::setOtterMode (bool on)
+{
+    if (on == otterMode) return;
+    otterMode = on;
+    resetAutoGain = true;
+
+    if (on)
+    {
+        preOtterState = apvts.copyState();
+        const int keep = currentPreset;
+        applyPreset (1);
+        currentPreset = keep;
+    }
+    else if (preOtterState.isValid())
+    {
+        apvts.replaceState (preOtterState);
+    }
+}
+
+//==============================================================================
+void OTTerProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
+{
+    ScopedNoDenormals noDenormals;
+    const int numIn = getTotalNumInputChannels(), numOut = getTotalNumOutputChannels();
+    for (int c = numIn; c < numOut; ++c)
+        buffer.clear (c, 0, buffer.getNumSamples());
+
+    const int total = buffer.getNumSamples();
+    for (int start = 0; start < total; start += maxBlock)
+        processChunk (buffer, start, jmin (maxBlock, total - start));
+}
+
+static void storeMax (std::atomic<float>& a, float v)
+{
+    if (v > a.load (std::memory_order_relaxed))
+        a.store (v, std::memory_order_relaxed);
+}
+
+void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
+{
+    using namespace otter;
+    const int numCh = jmin (buffer.getNumChannels(), 2);
+    if (numCh == 0) return;
+
+    float* io[2] = { buffer.getWritePointer (0, start),
+                     numCh > 1 ? buffer.getWritePointer (1, start) : nullptr };
+
+    // --- mode switch -------------------------------------------------------
+    const int mode = jlimit (0, 2, (int) pMode->load());
+    if (mode != lastMode)
+    {
+        lastMode = mode;
+        if (mode != classic)
+        {
+            convLow[mode]->reset();
+            convHigh[mode]->reset();
+        }
+        lr1.reset(); lr2.reset(); ap2.reset();
+        const int D = mode == classic ? 0 : (tapsForMode (mode, sr) - 1) / 2;
+        dryDelay.reset(); wetDelay.reset();
+        dryDelay.setDelay (D); wetDelay.setDelay (D);
+    }
+
+    const bool msMode = pMS->load() > 0.5f && numCh == 2;
+
+    if (resetAutoGain.exchange (false))
+    {
+        msDry = msOut = 0.0f;
+        autoSm.setCurrentAndTargetValue (1.0f);
+    }
+
+    float* dry[2] = { dryBuf.getWritePointer (0), dryBuf.getWritePointer (1) };
+    float* wet[2] = { wetBuf.getWritePointer (0), wetBuf.getWritePointer (1) };
+    float* band[numBands][2];
+    for (int b = 0; b < numBands; ++b)
+        for (int c = 0; c < 2; ++c)
+            band[b][c] = bandBuf[b].getWritePointer (c);
+
+    // --- input gain, dry path, M/S encode --------------------------------
+    inSm.setTargetValue (Decibels::decibelsToGain (pIn->load()));
+    float inPk = 0.0f;
+    for (int i = 0; i < n; ++i)
+    {
+        const float g = inSm.getNextValue();
+        const float l = io[0][i] * g;
+        const float r = numCh > 1 ? io[1][i] * g : l;
+        inPk = jmax (inPk, std::abs (l), std::abs (r));
+
+        if (msMode) { wet[0][i] = 0.5f * (l + r); wet[1][i] = 0.5f * (l - r); }
+        else        { wet[0][i] = l;              wet[1][i] = r; }
+
+        dry[0][i] = dryDelay.process (0, l);
+        dry[1][i] = dryDelay.process (1, r);
+    }
+
+    // --- crossover ---------------------------------------------------------
+    if (mode == classic)
+    {
+        float f1, f2;
+        getCrossoverFreqs (f1, f2);
+        lr1.setCutoffFrequency (f1);
+        lr2.setCutoffFrequency (f2);
+        ap2.setCutoffFrequency (f2);
+
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < n; ++i)
+            {
+                float lo, hi, mid, top;
+                lr1.processSample (c, wet[c][i], lo, hi);
+                band[0][c][i] = ap2.processSample (c, lo);
+                lr2.processSample (c, hi, mid, top);
+                band[1][c][i] = mid;
+                band[2][c][i] = top;
+            }
+    }
+    else
+    {
+        auto inBlk = dsp::AudioBlock<float> (wetBuf).getSubBlock (0, (size_t) n);
+        auto loBlk = dsp::AudioBlock<float> (bandBuf[0]).getSubBlock (0, (size_t) n);
+        auto hiBlk = dsp::AudioBlock<float> (bandBuf[2]).getSubBlock (0, (size_t) n);
+        convLow[mode]->process (dsp::ProcessContextNonReplacing<float> (inBlk, loBlk));
+        convHigh[mode]->process (dsp::ProcessContextNonReplacing<float> (inBlk, hiBlk));
+
+        // MID is the exact complement, so the three bands always sum to the delayed input.
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < n; ++i)
+                band[1][c][i] = wetDelay.process (c, wet[c][i]) - band[0][c][i] - band[2][c][i];
+    }
+
+    // --- band compression --------------------------------------------------
+    const float timeMult = std::pow (10.0f, (pTime->load() - 50.0f) / 50.0f);
+    const float globalUp = pUp->load() * 0.01f, globalDown = pDown->load() * 0.01f;
+
+    bool anySolo = false;
+    for (auto& bp : bandP) anySolo = anySolo || bp.solo->load() > 0.5f;
+
+    float bandOn[numBands];
+    for (int b = 0; b < numBands; ++b)
+    {
+        auto& bp = bandP[b];
+        BandComp::Settings s;
+        s.thrDown = bp.thrDown->load();
+        s.thrUp   = jmin (bp.thrUp->load(), s.thrDown);
+        s.down    = bp.downAmt->load() * 0.01f * globalDown;
+        s.up      = bp.upAmt->load() * 0.01f * globalUp;
+        const float attS = jmax (0.01f, bp.attack->load() * timeMult) * 0.001f;
+        const float relS = jmax (0.5f, bp.release->load() * timeMult) * 0.001f;
+        s.attCoef = (float) std::exp (-1.0 / (attS * sr));
+        s.relCoef = (float) std::exp (-1.0 / (relS * sr));
+        s.gain    = Decibels::decibelsToGain (bp.gain->load());
+        s.linked  = ! msMode;
+
+        float det, outPk;
+        comps[b].process (band[b][0], band[b][1], n, s, det, outPk);
+        storeMax (meters.bandDet[b], det);
+        storeMax (meters.bandOut[b], Decibels::gainToDecibels (outPk, -120.0f));
+
+        bandOn[b] = (! anySolo || bp.solo->load() > 0.5f) ? 1.0f : 0.0f;
+    }
+
+    // --- sum, decode, mix, auto gain, output -----------------------------
+    depthSm.setTargetValue (pDepth->load() * 0.01f);
+    outSm.setTargetValue (Decibels::decibelsToGain (pOut->load()));
+    const bool deltaOn = pDelta->load() > 0.5f;
+    const bool autoOn  = pAuto->load() > 0.5f && ! deltaOn;
+    const bool clipOn  = pClip->load() > 0.5f;
+
+    float outPk = 0.0f;
+    for (int i = 0; i < n; ++i)
+    {
+        float wl = 0.0f, wr = 0.0f;
+        for (int b = 0; b < numBands; ++b)
+        {
+            wl += band[b][0][i] * bandOn[b];
+            wr += band[b][1][i] * bandOn[b];
+        }
+
+        float l = wl, r = wr;
+        if (msMode) { l = wl + wr; r = wl - wr; }
+
+        const float d = depthSm.getNextValue();
+        float ol = dry[0][i] + d * (l - dry[0][i]);
+        float orr = dry[1][i] + d * (r - dry[1][i]);
+        if (deltaOn) { ol -= dry[0][i]; orr -= dry[1][i]; }
+
+        msDry = autoCoef * msDry + (1.0f - autoCoef) * 0.5f * (dry[0][i] * dry[0][i] + dry[1][i] * dry[1][i]);
+        msOut = autoCoef * msOut + (1.0f - autoCoef) * 0.5f * (ol * ol + orr * orr);
+
+        const float g = autoSm.getNextValue() * outSm.getNextValue();
+        ol *= g;
+        orr *= g;
+        if (clipOn) { ol = softClip (ol); orr = softClip (orr); }
+
+        outPk = jmax (outPk, std::abs (ol), std::abs (orr));
+        io[0][i] = ol;
+        if (numCh > 1) io[1][i] = orr;
+    }
+
+    if (! autoOn)
+    {
+        autoSm.setTargetValue (1.0f);
+        meters.autoGainDb.store (0.0f);
+    }
+    else if (msDry > 1.0e-8f) // don't hunt in silence
+    {
+        const float db = jlimit (-24.0f, 24.0f, 10.0f * std::log10 ((msDry + 1.0e-12f) / (msOut + 1.0e-12f)));
+        autoSm.setTargetValue (Decibels::decibelsToGain (db));
+        meters.autoGainDb.store (db);
+    }
+
+    storeMax (meters.in, Decibels::gainToDecibels (inPk, -120.0f));
+    storeMax (meters.out, Decibels::gainToDecibels (outPk, -120.0f));
+}
+
+//==============================================================================
+void OTTerProcessor::getStateInformation (MemoryBlock& destData)
+{
+    if (auto xml = apvts.copyState().createXml())
+        copyXmlToBinary (*xml, destData);
+}
+
+void OTTerProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    if (auto xml = getXmlFromBinary (data, sizeInBytes))
+        if (xml->hasTagName (apvts.state.getType()))
+            apvts.replaceState (ValueTree::fromXml (*xml));
+}
+
+AudioProcessorEditor* OTTerProcessor::createEditor()
+{
+    return new OTTerEditor (*this);
+}
+
+AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new OTTerProcessor();
+}
