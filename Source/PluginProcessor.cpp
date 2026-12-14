@@ -122,6 +122,9 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
     layout.add (skewed (pid::recovery, "Punch Recovery", 5.0f, 250.0f, 50.0f, 35.0f, "ms"));
     layout.add (pct (pid::mix, "Mix", 100.0f));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::phasematch, 3 }, "Phase-Matched Dry", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::autofreeze, 3 }, "Freeze Auto Gain", false));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::automode, 3 },
+                    "Auto Gain Mode", StringArray { "Adaptive", "Learn", "Learned" }, 0));
     return layout;
 }
 
@@ -157,6 +160,8 @@ OTTerProcessor::OTTerProcessor()
     precovery = apvts.getRawParameterValue (pid::recovery);
     pmix = apvts.getRawParameterValue (pid::mix);
     pphasematch = apvts.getRawParameterValue (pid::phasematch);
+    pautofreeze = apvts.getRawParameterValue (pid::autofreeze);
+    pautomode = apvts.getRawParameterValue (pid::automode);
     pEngine = apvts.getRawParameterValue (pid::engine);
 
     for (int b = 0; b < numBands; ++b)
@@ -248,10 +253,17 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     inSm.reset (sr, 0.02);    inSm.setCurrentAndTargetValue (Decibels::decibelsToGain (pIn->load()));
     outSm.reset (sr, 0.02);   outSm.setCurrentAndTargetValue (Decibels::decibelsToGain (pOut->load()));
     depthSm.reset (sr, 0.02); depthSm.setCurrentAndTargetValue (pDepth->load() * 0.01f);
-    autoSm.reset (sr, 0.3);   autoSm.setCurrentAndTargetValue (1.0f);
+    autoSm.reset (sr, 0.3);
+    const int autoMode = (int) pautomode->load();
+    const bool autoOn = pAuto->load() > 0.5f && pDelta->load() <= 0.5f;
+    const float savedDb = autoMode != autoAdaptive ? learnedAutoGainDb.load()
+                         : pautofreeze->load() > 0.5f ? adaptiveAutoGainDb.load() : 0.0f;
+    autoSm.setCurrentAndTargetValue (Decibels::decibelsToGain (autoOn ? savedDb : 0.0f));
 
-    autoCoef = (float) std::exp (-1.0 / (1.0 * sr)); // ~1 s RMS window
+    autoCoef = (float) std::exp (-1.0 / sr); // ~1 s RMS window
     msDry = msOut = 0.0f;
+    learnDryEnergy = learnWetEnergy = 0.0;
+    lastAutoMode = autoAdaptive;
     lastMode = -1;
     updateReportedLatency();
 }
@@ -440,6 +452,7 @@ void OTTerProcessor::applyPreset (int index)
 {
     using namespace otter;
     currentPreset = index;
+    adaptiveAutoGainDb.store (0.0f);
     resetAutoGain = true; // old loudness ratio means nothing for new settings
 
     for (auto* p : getParameters())
@@ -607,7 +620,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
     if (resetAutoGain.exchange (false))
     {
         msDry = msOut = 0.0f;
-        autoSm.setCurrentAndTargetValue (1.0f);
+        learnDryEnergy = learnWetEnergy = 0.0;
     }
 
     float* raw[2] = { rawBuf.getWritePointer (0), rawBuf.getWritePointer (1) };
@@ -770,6 +783,20 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
     mixSm.setTargetValue (pmix->load() * 0.01f);
     phaseMatchSm.setTargetValue (pphasematch->load() > 0.5f ? 1.0f : 0.0f);
 
+
+    const int autoMode = (int) pautomode->load();
+    if (autoMode == autoLearn && lastAutoMode != autoLearn)
+        learnDryEnergy = learnWetEnergy = 0.0;
+    lastAutoMode = autoMode;
+
+    const bool trackAutoGain = autoOn && pautofreeze->load() <= 0.5f && autoMode != autoLearned;
+    float adaptiveDb = adaptiveAutoGainDb.load (std::memory_order_relaxed);
+    float learnedDb = learnedAutoGainDb.load (std::memory_order_relaxed);
+    const float targetDb = autoMode == autoAdaptive ? adaptiveDb : learnedDb;
+    autoSm.setTargetValue (Decibels::decibelsToGain (autoOn ? targetDb : 0.0f));
+
+    bool hasSignal = false;
+    double dryEnergy = 0.0, wetEnergy = 0.0;
     float outPk = 0.0f;
     for (int i = 0; i < n; ++i)
     {
@@ -788,8 +815,22 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
         float orr = dry[1][i] + d * (r - dry[1][i]);
         if (deltaOn) { ol -= dry[0][i]; orr -= dry[1][i]; }
 
-        msDry = autoCoef * msDry + (1.0f - autoCoef) * 0.5f * (dry[0][i] * dry[0][i] + dry[1][i] * dry[1][i]);
-        msOut = autoCoef * msOut + (1.0f - autoCoef) * 0.5f * (ol * ol + orr * orr);
+        if (trackAutoGain)
+        {
+            const float drySquare = 0.5f * (dry[0][i] * dry[0][i] + dry[1][i] * dry[1][i]);
+            const float wetSquare = 0.5f * (ol * ol + orr * orr);
+            hasSignal |= drySquare > 1.0e-8f;
+            if (autoMode == autoLearn)
+            {
+                dryEnergy += drySquare;
+                wetEnergy += wetSquare;
+            }
+            else
+            {
+                msDry += (1.0f - autoCoef) * (drySquare - msDry);
+                msOut += (1.0f - autoCoef) * (wetSquare - msOut);
+            }
+        }
 
         const float g = autoSm.getNextValue() * outSm.getNextValue();
         ol *= g;
@@ -811,17 +852,26 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
         if (numCh > 1) io[1][i] = orr;
     }
 
-    if (! autoOn)
+    if (hasSignal)
     {
-        autoSm.setTargetValue (1.0f);
-        meters.autoGainDb.store (0.0f);
+        auto compensation = [] (double dry, double wet)
+        {
+            return (float) jlimit (-24.0, 24.0, 10.0 * std::log10 ((dry + 1.0e-12) / (wet + 1.0e-12)));
+        };
+        if (autoMode == autoLearn)
+        {
+            learnDryEnergy += dryEnergy;
+            learnWetEnergy += wetEnergy;
+            learnedAutoGainDb.compare_exchange_strong (learnedDb, compensation (learnDryEnergy, learnWetEnergy),
+                                                       std::memory_order_relaxed);
+        }
+        else if (msDry > 1.0e-8f)
+        {
+            adaptiveAutoGainDb.compare_exchange_strong (adaptiveDb, compensation (msDry, msOut),
+                                                        std::memory_order_relaxed);
+        }
     }
-    else if (msDry > 1.0e-8f) // don't hunt in silence
-    {
-        const float db = jlimit (-24.0f, 24.0f, 10.0f * std::log10 ((msDry + 1.0e-12f) / (msOut + 1.0e-12f)));
-        autoSm.setTargetValue (Decibels::decibelsToGain (db));
-        meters.autoGainDb.store (db);
-    }
+    meters.autoGainDb.store (Decibels::gainToDecibels (autoSm.getCurrentValue()), std::memory_order_relaxed);
 
     storeMax (meters.in, Decibels::gainToDecibels (inPk, -120.0f));
     storeMax (meters.out, Decibels::gainToDecibels (outPk, -120.0f));
@@ -832,6 +882,8 @@ void OTTerProcessor::getStateInformation (MemoryBlock& destData)
 {
     auto state = apvts.copyState();
     state.setProperty ("stateVersion", otter::stateVersion, nullptr);
+    state.setProperty ("learnedAutoGainDb", learnedAutoGainDb.load(), nullptr);
+    state.setProperty ("adaptiveAutoGainDb", adaptiveAutoGainDb.load(), nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -850,7 +902,15 @@ void OTTerProcessor::setStateInformation (const void* data, int sizeInBytes)
             if (! state.getChildWithProperty ("id", p->paramID).isValid())
                 state.appendChild (ValueTree ("PARAM", { { "id", p->paramID },
                     { "value", p->convertFrom0to1 (p->getDefaultValue()) } }), nullptr);
+    auto loadCompensation = [&state] (const char* name)
+    {
+        const float db = state.getProperty (name, 0.0f);
+        return std::isfinite (db) ? jlimit (-24.0f, 24.0f, db) : 0.0f;
+    };
+    learnedAutoGainDb.store (loadCompensation ("learnedAutoGainDb"));
+    adaptiveAutoGainDb.store (loadCompensation ("adaptiveAutoGainDb"));
     apvts.replaceState (state);
+    resetAutoGain.store (true);
 
     // Migration: OTTer 1.0 states have no version and no engine parameter. Keep them
     // on the 1.0 compressor so saved projects sound as they did.

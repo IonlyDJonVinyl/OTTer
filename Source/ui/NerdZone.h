@@ -18,7 +18,8 @@ public:
 
 private:
     OTTerProcessor& proc;
-    juce::ComboBox page;
+    juce::ComboBox page, gainMode;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> gainModeAttachment;
     juce::OwnedArray<juce::Component> controls;
     juce::OwnedArray<juce::AudioProcessorValueTreeState::ButtonAttachment> toggles;
     juce::OwnedArray<juce::AudioProcessorValueTreeState::SliderAttachment> sliders;

@@ -9,3 +9,9 @@ The FIR crossover now uses an allocation-free partitioned engine during processi
 Host latency notifications stay outside `processBlock`. Crossover mode switches still reset histories and may be audible because the modes have different latency. Live FIR cutoff changes depend on the message timer, so offline renders with no message dispatch use the prepared crossover settings.
 
 The headless checks cover malformed samples, oversized blocks, mono and stereo, and successive FIR updates. These checks exercise audio output and bank reuse. They do not measure callback timing or instrument heap use.
+
+## Auto Gain
+
+Auto Gain uses the delayed input after In Gain and the recombined dynamics output before compensation, Out Gain, clipping and parallel Mix. The adaptive mode compares one-second exponential RMS measurements. Learn accumulates input and output energy in an explicitly started pass. Select Learned to use the captured value without adapting. Freeze holds the compensation target and pauses measurements. Adaptive and learned compensation are limited to ±24 dB, with a 300 ms linear gain ramp. The readout shows the compensation currently applied.
+
+Quiet chunks cannot change compensation. Pausing playback preserves the current target and learning history while the host stops calling the processor. Repreparing the DSP clears the measurement history. The learned and frozen compensation values survive state recall. Factory presets reset adaptive compensation and preserve the last learned value.

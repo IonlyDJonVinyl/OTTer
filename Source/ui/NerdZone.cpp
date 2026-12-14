@@ -50,6 +50,12 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     page.addItem ("Routing & gain", 3);
     addValue (3, 212, pid::mix, "Mix", fmtPct, "Blend original and processed audio after output gain and clipping.");
     addToggle (3, 250, pid::phasematch, "PHASE-MATCHED DRY", "Use the Classic allpass phase on dry audio. Off keeps the original waveform.");
+    gainMode.addItemList ({ "Auto Gain  /  Adaptive", "Auto Gain  /  Learn", "Auto Gain  /  Learned" }, 1);
+    gainMode.setTooltip ("Enable Auto Gain on the main panel. Learn integrates the playing audio. Learned holds the result.");
+    gainMode.setBounds (14, 304, 288, 32);
+    gainModeAttachment = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (s, pid::automode, gainMode);
+    addChildComponent (gainMode);
+    addToggle (3, 344, pid::autofreeze, "FREEZE AUTO GAIN", "Pause measurement and hold the current target.");
     refreshReadouts();
     showPage();
 }
@@ -87,6 +93,7 @@ void NerdZone::addValue (int tab, int y, const String& id, const char* text, For
 void NerdZone::showPage()
 {
     const int selected = page.getSelectedId();
+    gainMode.setVisible (selected == 3);
     xLow->setVisible (selected == 1);
     xHigh->setVisible (selected == 1);
     for (auto& row : matrix)

@@ -35,6 +35,8 @@ namespace pid
     inline constexpr const char* recovery = "recovery";
     inline constexpr const char* mix = "mix";
     inline constexpr const char* phasematch = "phasematch";
+    inline constexpr const char* autofreeze = "autofreeze";
+    inline constexpr const char* automode = "automode";
     // per band suffixes
     inline constexpr const char* thrDown = "thrdown";
     inline constexpr const char* thrUp   = "thrup";
@@ -53,6 +55,7 @@ inline const char* const bandNames[numBands] = { "LOW", "MID", "HIGH" };
 inline juce::String bandId (int band, const char* suffix) { return juce::String (bandKeys[band]) + "_" + suffix; }
 
 enum Mode { linearHQ = 0, linearLite = 1, classic = 2 };
+enum AutoGainMode { autoAdaptive, autoLearn, autoLearned };
 
 // Dynamics engine. ottModel = the measured OTT 1.3.1 model (default);
 // legacyV1 = OTTer 1.0's compressor, kept so projects saved with 1.0 sound the same.
@@ -157,6 +160,8 @@ private:
     std::atomic<float>* precovery;
     std::atomic<float>* pmix;
     std::atomic<float>* pphasematch;
+    std::atomic<float>* pautofreeze;
+    std::atomic<float>* pautomode;
     std::atomic<float>* pEngine;
 
     // The control thread builds a free bank. The audio thread owns active and retiring banks.
@@ -197,6 +202,9 @@ private:
     juce::ValueTree preOtterState;
     bool otterMode = false;
     std::atomic<bool> resetAutoGain { false };
+    std::atomic<float> adaptiveAutoGainDb { 0.0f }, learnedAutoGainDb { 0.0f };
+    double learnDryEnergy = 0.0, learnWetEnergy = 0.0;
+    int lastAutoMode = otter::autoAdaptive;
 
     juce::CriticalSection designLock;
     float loadedF1 = -1.0f, loadedF2 = -1.0f;

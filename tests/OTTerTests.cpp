@@ -621,6 +621,53 @@ static void mixChecks()
            "Mix automation ramps between endpoints", String (output.getSample (0, 0), 6));
 }
 
+static void autoGainChecks()
+{
+    constexpr double rate = 48000.0;
+    OTTerProcessor p;
+    neutral (p);
+    setP (p, pid::mode, (float) linearLite);
+    setP (p, pid::autoGain, 1.0f);
+    auto setBandGain = [] (OTTerProcessor& proc, float db)
+    {
+        for (int band = 0; band < numBands; ++band)
+            setP (proc, bandId (band, pid::gain), db);
+    };
+    auto compensation = [] (OTTerProcessor& proc) { return proc.meters.autoGainDb.load(); };
+    const auto tone = sine (72000, rate, 380.0, 0.05f);
+    setBandGain (p, 9.0f);
+    p.prepareToPlay (rate, 512);
+    run (p, tone);
+    const float adapted = compensation (p);
+    setP (p, pid::autofreeze, 1.0f);
+    setBandGain (p, -3.0f);
+    run (p, tone);
+    const float frozen = compensation (p);
+    check (std::abs (adapted + 9.0f) < 0.1f && std::abs (frozen - adapted) < 0.1f,
+           "Auto Gain freeze holds adaptive compensation", String (frozen, 2) + " dB");
+
+    setP (p, pid::autofreeze, 0.0f);
+    setP (p, pid::automode, (float) autoLearn);
+    run (p, tone);
+    run (p, tone);
+    const float trained = compensation (p);
+    setP (p, pid::automode, (float) autoLearned);
+    setBandGain (p, 12.0f);
+    run (p, tone);
+    const float held = compensation (p);
+
+    MemoryBlock state;
+    p.getStateInformation (state);
+    OTTerProcessor restored;
+    restored.setStateInformation (state.getData(), (int) state.getSize());
+    restored.prepareToPlay (rate, 512);
+    run (restored, tone);
+    const float saved = compensation (restored);
+    check (std::abs (trained - 3.0f) < 0.1f && std::abs (held - trained) < 0.1f
+               && std::abs (saved - held) < 0.01f,
+           "Learned Auto Gain is fixed and survives state recall", String (saved, 2) + " dB");
+}
+
 namespace vsott { int run (const StringArray& args); }
 
 using CrossoverResponse = std::array<std::complex<double>, numBands + 1>;
@@ -1105,6 +1152,7 @@ int main (int argc, char** argv)
     }
 
     modelChecks();
+    autoGainChecks();
     mixChecks();
     punchChecks();
     guardChecks();

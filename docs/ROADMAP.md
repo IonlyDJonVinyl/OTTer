@@ -65,7 +65,8 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
   - Tested rising 470 Hz tone at 0, 50 and 100 percent and settled level. No listening evaluation.
 - [x] **True Mix.** Original dry vs. phase-matched dry.
   - Tested exact Original Dry in all modes including input/output trim and clipping, Classic phase matching and a live ramp. Default is 100 percent wet.
-- [ ] **Auto Gain v2.** Freeze, learned mode, readout.
+- [x] **Auto Gain v2.** Freeze, learned mode, readout.
+  - Tested Freeze, Learn, Learned and state recall. Learn integrates active blocks until switched to Learned. Freeze holds the target while the 300 ms ramp finishes.
 - [ ] **True bypass, correct Delta.**
 - [ ] **Thresholds.** Independent thresholds plus gap.
 - [ ] **Stereo Link.**
