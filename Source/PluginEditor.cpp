@@ -76,6 +76,15 @@ OTTerView::OTTerView (OTTerProcessor& p)
     nerdChip.setComponentID ("nerd");
     nerdChip.onClick = [this] { setNerdOpen (nerdChip.getToggleState()); };
 
+    // Discard peaks collected while no editor was consuming them.
+    for (int b = 0; b < numBands; ++b)
+    {
+        proc.meters.bandDet[b].exchange (-120.0f);
+        proc.meters.bandOut[b].exchange (-120.0f);
+        proc.meters.bandUp[b].exchange (0.0f);
+        proc.meters.bandDown[b].exchange (0.0f);
+    }
+
     // --- bands (index 0 = LOW, drawn bottom row) ------------------------
     const char* letters[numBands] = { "L", "M", "H" };
     for (int b = 0; b < numBands; ++b)
@@ -233,7 +242,8 @@ void OTTerView::timerCallback()
 {
     auto& m = proc.meters;
     for (int b = 0; b < numBands; ++b)
-        meters[b]->setLevels (m.bandDet[b].exchange (-120.0f), m.bandOut[b].exchange (-120.0f));
+        meters[b]->setLevels (m.bandDet[b].exchange (-120.0f), m.bandOut[b].exchange (-120.0f),
+                              m.bandUp[b].exchange (0.0f), m.bandDown[b].exchange (0.0f));
 
     if (otterSwitch.getToggleState() != proc.isOtterMode())
         otterSwitch.setToggleState (proc.isOtterMode(), dontSendNotification);

@@ -12,11 +12,14 @@ BandMeter::BandMeter (AudioProcessorValueTreeState& state, int band)
     pUp   = state.getParameter (bandId (band, pid::thrUp));
     setTooltip (String::fromUTF8 ("Orange edge: downward threshold, everything above it gets pushed down.\n"
                                   "Teal edge: upward threshold, everything below it gets pulled up.\n"
-                                  "Drag to move, double-click to reset."));
+                                  "Cyan line: upward gain; orange line: downward gain reduction. White marker: band output peak.\n"
+                                  "Legacy shows signed net dynamics gain. Drag thresholds; double-click to reset."));
 }
 
-void BandMeter::setLevels (float d, float o)
+void BandMeter::setLevels (float d, float o, float u, float dn)
 {
+    up = jmax (u, up - 1.2f);
+    down = jmax (dn, down - 1.2f);
     // ballistics: instant rise, ~36 dB/s fall, so big host buffers don't flicker
     det = jmax (d, det - 1.2f);
     out = jmax (o, out - 1.2f);
@@ -122,13 +125,13 @@ void BandMeter::paint (Graphics& g)
         g.fillRect (xp - 1.0f, cy - 7.0f, 2.0f, 14.0f);
     }
 
-    // compression trail: how far the band got moved (orange = pushed down, cyan = pulled up)
-    if (out > minDb && det > minDb && std::abs (out - det) > 0.5f)
+    // Branch activity in dB, anchored at the detector; output is a separate peak.
+    if (det > minDb)
     {
-        const float xo = xFor (out);
-        const bool pushedDown = out < det;
-        g.setColour ((pushedDown ? col::orange : col::cyan).withAlpha (0.55f));
-        g.fillRect (Rectangle<float> (jmin (xo, xl), cy + 6.0f, std::abs (xl - xo), 2.0f));
+        g.setColour (col::cyan.withAlpha (0.8f));
+        g.fillRect (Rectangle<float> (xl, cy + 6.0f, jmax (0.0f, xFor (det + up) - xl), 2.0f));
+        g.setColour (col::orange.withAlpha (0.8f));
+        g.fillRect (Rectangle<float> (xFor (det - down), cy + 9.0f, jmax (0.0f, xl - xFor (det - down)), 2.0f));
     }
 
     // output marker

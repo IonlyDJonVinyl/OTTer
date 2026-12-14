@@ -54,7 +54,8 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 - [x] **Crossover measurements.** Magnitude, phase, group delay and reconstruction at several sample rates.
   - Measured [54 cases](measurements/crossover.txt) via --crossover. At 48 kHz and default cutoffs, sum group delay is 42.6458 ms HQ, 10.6458 ms Lite and 0.0054 to 6.3322 ms Classic across probes. Classic has zero reported latency but rotates phase.
 - [x] **Latency.** Actual vs. reported, for every mode. *Tested:* impulse peak = reported latency at 44.1/48/88.2/96/176.4/192 kHz × HQ/Lite/Classic, block 480, dynamics on (HQ 2047 @48k, 8190 @192k; Lite 511/2046; Classic 0).
-- [ ] **Meters.** Show real DSP state.
+- [x] **Meters.** Show real DSP state.
+  - Tested both engines through processor meter publication. Detector and output peaks remain distinct. The cyan and orange trails show upward gain and floor-limited reduction. Legacy shows its signed smoothed net gain. M/S peaks span both channels and can occur at different times.
 - [ ] **Real-time safety.** Review `processBlock`.
 ### P1
 - [ ] **Noise Guard** (switchable) and max upward gain.

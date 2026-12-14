@@ -7,14 +7,14 @@ namespace otter::ui
 // OTT-style band display.
 //   left region  (below the upward threshold)   = gets pulled UP    (deep teal)
 //   right region (above the downward threshold) = gets pushed DOWN  (deep amber)
-//   cyan bar = band level going in, with peak hold; orange square = level coming out.
+//   cyan bar = band level going in, with peak hold; white square = level coming out.
 // Both threshold edges can be dragged; double-click resets them.
 class BandMeter : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     BandMeter (juce::AudioProcessorValueTreeState&, int band);
 
-    void setLevels (float detDb, float outDb);   // called ~30x/s
+    void setLevels (float detDb, float outDb, float upDb, float downDb);   // called ~30x/s
     void paint (juce::Graphics&) override;
     void mouseMove (const juce::MouseEvent&) override;
     void mouseDown (const juce::MouseEvent&) override;
@@ -37,6 +37,7 @@ private:
     juce::RangedAudioParameter* pDown;
     juce::RangedAudioParameter* pUp;
     float det = -120.0f, out = -120.0f, peak = -120.0f;
+    float up = 0.0f, down = 0.0f;
     int holdTicks = 0, dragging = 0, hover = 0;
 };
 } // namespace otter::ui

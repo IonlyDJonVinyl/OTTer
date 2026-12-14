@@ -232,7 +232,7 @@ void OTTerProcessor::snapModelSmoothers()
 // The OTT model's band processing. Parameters are smoothed and applied in steps of
 // 32 samples (0.7 ms at 48 kHz); the envelope and gain run per sample.
 void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, bool msMode,
-                                        float* detDb, float* outPk)
+                                        float* detDb, float* outPk, float* upMeter, float* downMeter)
 {
     using namespace otter;
     namespace om = otter::ottmodel;
@@ -260,6 +260,7 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
         s[b].linked = ! msMode;
         detDb[b] = -200.0f;
         outPk[b] = 0.0f;
+        upMeter[b] = downMeter[b] = 0.0f;
     }
 
     constexpr int step = 32;
@@ -280,7 +281,7 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
             s[b].gain = om::Band::dbToGain (ms.gainDb.skip (m));
 
             float det, pk;
-            modelBands[b].process (b, band[b][0] + off, band[b][1] + off, m, s[b], det, pk);
+            modelBands[b].process (b, band[b][0] + off, band[b][1] + off, m, s[b], det, pk, &upMeter[b], &downMeter[b]);
             detDb[b] = jmax (detDb[b], det);
             outPk[b] = jmax (outPk[b], pk);
         }
@@ -461,7 +462,9 @@ void OTTerProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
 
 static void storeMax (std::atomic<float>& a, float v)
 {
-    if (v > a.load (std::memory_order_relaxed))
+    // One writer. A concurrent UI exchange can only lower this value.
+    auto previous = a.load (std::memory_order_relaxed);
+    if (v > previous && ! a.compare_exchange_strong (previous, v, std::memory_order_relaxed))
         a.store (v, std::memory_order_relaxed);
 }
 
@@ -576,10 +579,12 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
 
     if (engine == ottModel)
     {
-        float det[numBands], pk[numBands];
-        processModelBands (band, n, msMode, det, pk);
+        float det[numBands], pk[numBands], up[numBands], down[numBands];
+        processModelBands (band, n, msMode, det, pk, up, down);
         for (int b = 0; b < numBands; ++b)
         {
+            storeMax (meters.bandUp[b], up[b]);
+            storeMax (meters.bandDown[b], down[b]);
             storeMax (meters.bandDet[b], det[b]);
             storeMax (meters.bandOut[b], Decibels::gainToDecibels (pk[b], -120.0f));
         }
@@ -604,8 +609,10 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
         s.gain    = Decibels::decibelsToGain (bp.gain->load());
         s.linked  = ! msMode;
 
-        float det, outPk;
-        comps[b].process (band[b][0], band[b][1], n, s, det, outPk);
+        float det, outPk, up = 0.0f, down = 0.0f;
+        comps[b].process (band[b][0], band[b][1], n, s, det, outPk, &up, &down);
+        storeMax (meters.bandUp[b], up);
+        storeMax (meters.bandDown[b], down);
         storeMax (meters.bandDet[b], det);
         storeMax (meters.bandOut[b], Decibels::gainToDecibels (outPk, -120.0f));
     }

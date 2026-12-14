@@ -104,20 +104,22 @@ struct Band
     }
 
     // Gain in dB for an envelope (mean square) value; also returns its level in dB.
-    static float gainDb (int k, float e, const Settings& s, float& levelDb)
+    static float gainDb (int k, float e, const Settings& s, float& levelDb, float* upMeter = nullptr, float* downMeter = nullptr)
     {
         const auto& c = bands[k];
         levelDb = 10.0f * std::log10 (std::max (e, 1.0e-20f));
-        const float g = s.makeupDb
-                      + std::min (c.cu, s.ups * c.su * soft (c.wu, s.tu - levelDb))
-                      - s.dns * soft (c.wd, levelDb - s.td);
-        return std::max (c.gmin, g);
+        const float up = std::min (c.cu, s.ups * c.su * soft (c.wu, s.tu - levelDb));
+        const float g = s.makeupDb + up - s.dns * soft (c.wd, levelDb - s.td);
+        const float applied = std::max (c.gmin, g);
+        if (upMeter != nullptr) *upMeter = std::max (*upMeter, up);
+        if (downMeter != nullptr) *downMeter = std::max (*downMeter, std::max (0.0f, s.makeupDb + up - applied));
+        return applied;
     }
 
     static float dbToGain (float db) { return std::exp (db * 0.11512925465f); }
 
     // Processes n samples. Reports the highest detector level (dB) and output peak (linear).
-    void process (int k, float* L, float* R, int n, const Settings& s, float& detPeakDb, float& outPeak)
+    void process (int k, float* L, float* R, int n, const Settings& s, float& detPeakDb, float& outPeak, float* upMeter = nullptr, float* downMeter = nullptr)
     {
         float det = -200.0f, pk = 0.0f, lvl = 0.0f;
         for (int i = 0; i < n; ++i)
@@ -125,7 +127,7 @@ struct Band
             if (s.linked)
             {
                 env[0] = follow (env[0], 0.5f * (L[i] * L[i] + R[i] * R[i]), s);
-                const float g = dbToGain (gainDb (k, env[0], s, lvl)) * s.gain;
+                const float g = dbToGain (gainDb (k, env[0], s, lvl, upMeter, downMeter)) * s.gain;
                 det = std::max (det, lvl);
                 L[i] *= g;
                 R[i] *= g;
@@ -134,9 +136,9 @@ struct Band
             {
                 env[0] = follow (env[0], L[i] * L[i], s);
                 env[1] = follow (env[1], R[i] * R[i], s);
-                L[i] *= dbToGain (gainDb (k, env[0], s, lvl)) * s.gain;
+                L[i] *= dbToGain (gainDb (k, env[0], s, lvl, upMeter, downMeter)) * s.gain;
                 det = std::max (det, lvl);
-                R[i] *= dbToGain (gainDb (k, env[1], s, lvl)) * s.gain;
+                R[i] *= dbToGain (gainDb (k, env[1], s, lvl, upMeter, downMeter)) * s.gain;
                 det = std::max (det, lvl);
             }
             pk = std::max (pk, std::max (std::abs (L[i]), std::abs (R[i])));

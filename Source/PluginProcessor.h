@@ -110,9 +110,10 @@ public:
     struct Meters
     {
         std::atomic<float> bandDet[otter::numBands];  // detector level, dB
+        std::atomic<float> bandUp[otter::numBands] {}, bandDown[otter::numBands] {};
         std::atomic<float> bandOut[otter::numBands];  // output peak, dB
         std::atomic<float> in { -120.0f }, out { -120.0f }, autoGainDb { 0.0f };
-        Meters() { for (int b = 0; b < otter::numBands; ++b) { bandDet[b] = -120.0f; bandOut[b] = -120.0f; } }
+        Meters() { for (int b = 0; b < otter::numBands; ++b) { bandUp[b] = bandDown[b] = 0.0f; bandDet[b] = -120.0f; bandOut[b] = -120.0f; } }
     } meters;
 
 private:
@@ -150,7 +151,7 @@ private:
     struct ModelSmooth { juce::SmoothedValue<float> tu, td, up, down, gainDb; } modelSm[otter::numBands];
     juce::SmoothedValue<float> modelDepth, modelUp, modelDown;
     int lastEngine = -1;
-    void processModelBands (float* band[otter::numBands][2], int n, bool msMode, float* detDb, float* outPk);
+    void processModelBands (float* band[otter::numBands][2], int n, bool msMode, float* detDb, float* outPk, float* up, float* down);
     void snapModelSmoothers();
 
     juce::AudioBuffer<float> dryBuf, wetBuf, bandBuf[otter::numBands];

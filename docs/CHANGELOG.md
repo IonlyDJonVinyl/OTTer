@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Replaced the detector-to-output estimate with measured dynamics gain. Editor captures use processed audio and opening an editor discards stale peaks.
 - Added impulse, band and sum response tests at six rates and three cutoff pairs. Prepare installs initial FIRs before processing so offline renders start with the correct split.
 - Added median, p95 and maximum gain error to the static Classic vs Faust regression. Classic warm-up still processes all 60 blocks without waiting for unused FIRs.
 - **Scalable window.**

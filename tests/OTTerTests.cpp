@@ -108,7 +108,7 @@ static float nullDb (const AudioBuffer<float>& in, const AudioBuffer<float>& out
     return Decibels::gainToDecibels (worst, -200.0f);
 }
 
-// Renders the editor to a PNG, with some fake signal in the meters.
+// Renders the editor to a PNG while processing a real signal.
 static int screenshot (const String& path, bool nerd, float uiScale = 0.0f)
 {
     OTTerProcessor p;
@@ -128,15 +128,13 @@ static int screenshot (const String& path, bool nerd, float uiScale = 0.0f)
     }
     MessageManager::getInstance()->runDispatchLoopUntil (100);
 
-    const float det[] = { -14.0f, -24.0f, -30.0f }, out[] = { -22.0f, -28.0f, -33.0f };
-    for (int i = 0; i < 20; ++i)
+    MidiBuffer midi;
+    auto signal = noise (512, 0.1f, 42);
+    for (int i = 0; i < 80; ++i)
     {
-        for (int b = 0; b < numBands; ++b)
-        {
-            p.meters.bandDet[b] = det[b];
-            p.meters.bandOut[b] = out[b];
-        }
-        MessageManager::getInstance()->runDispatchLoopUntil (40);
+        AudioBuffer<float> block (signal);
+        p.processBlock (block, midi);
+        if (i % 4 == 0) MessageManager::getInstance()->runDispatchLoopUntil (35);
     }
 
     // --scale s: resize the window like a user would, then capture it 1:1
@@ -434,6 +432,23 @@ static void modelChecks()
     }
 }
 
+static void meterChecks()
+{
+    for (int engine : { (int) ottModel, (int) legacyV1 })
+    {
+        OTTerProcessor p;
+        setP (p, pid::mode, classic);
+        setP (p, pid::engine, (float) engine);
+        p.prepareToPlay (48000, 256);
+        run (p, sine (24000, 48000, 470, 0.5f));
+        const auto cut = p.meters.bandDown[1].exchange (0);
+        const auto peak = p.meters.bandOut[1].exchange (-120);
+        const auto detector = p.meters.bandDet[1].exchange (-120);
+        check (cut > 10 && peak > -60 && detector > -15 && p.meters.bandDown[1].load() == 0,
+               "Meters publish and release real peaks", String (cut, 2) + " dB reduction");
+    }
+}
+
 namespace vsott { int run (const StringArray& args); }
 
 using CrossoverResponse = std::array<std::complex<double>, numBands + 1>;
@@ -661,6 +676,23 @@ int main (int argc, char** argv)
 
     std::cout << "OTTer DSP checks @ 48 kHz" << std::endl;
 
+    // Meter contributions are measured from the gain computer used by audio.
+    {
+        ottmodel::Band::Settings s;
+        s.ups = 1.0f; s.dns = 1.0f; s.makeupDb = 0.0f;
+        float level, up = 0.0f, down = 0.0f;
+        const float applied = ottmodel::Band::gainDb (0, 1.0e-8f, s, level, &up, &down);
+        check (up > 0.0f && std::abs (applied - (up - down)) < 0.001f,
+               "model upward meter follows applied gain", String (up));
+        up = down = 0.0f;
+        const float loud = ottmodel::Band::gainDb (0, 1.0f, s, level, &up, &down);
+        check (down > 0.0f && std::abs (loud - (up - down)) < 0.001f,
+               "model downward meter includes gain floor", String (down));
+        s.ups = s.dns = 0.0f; up = down = 0.0f;
+        ottmodel::Band::gainDb (0, 1.0e-8f, s, level, &up, &down);
+        check (up == 0.0f && down == 0.0f, "disabled model branches meter zero", String (up + down));
+    }
+
     // 1. Neutral settings null against the delayed input -----------------------
     for (int mode : { (int) linearHQ, (int) linearLite })
     for (int engine : { (int) ottModel, (int) legacyV1 })
@@ -833,6 +865,7 @@ int main (int argc, char** argv)
 
     crossoverChecks();
     modelChecks();
+    meterChecks();
 
     std::cout << (failures == 0 ? "ALL PASSED" : String (failures) + " FAILED") << std::endl;
     return failures == 0 ? 0 : 1;

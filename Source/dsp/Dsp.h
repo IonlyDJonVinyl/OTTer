@@ -134,7 +134,7 @@ struct BandComp
     }
 
     // Processes in place. Reports the band's detector peak (dB) and output peak (linear).
-    void process (float* L, float* R, int n, const Settings& s, float& detPeakDb, float& outPeak)
+    void process (float* L, float* R, int n, const Settings& s, float& detPeakDb, float& outPeak, float* upMeter = nullptr, float* downMeter = nullptr)
     {
         float det = -120.0f, pk = 0.0f, lvl = 0.0f;
 
@@ -162,6 +162,11 @@ struct BandComp
                 R[i] *= gR;
             }
 
+            // Legacy smooths a single net gain; its two branches cannot be separated afterwards.
+            const float lo = s.linked ? gDb[0] : std::min (gDb[0], gDb[1]);
+            const float hi = s.linked ? gDb[0] : std::max (gDb[0], gDb[1]);
+            if (upMeter != nullptr) *upMeter = std::max (*upMeter, hi);
+            if (downMeter != nullptr) *downMeter = std::max (*downMeter, -lo);
             pk = std::max (pk, std::max (std::abs (L[i]), std::abs (R[i])));
         }
 
