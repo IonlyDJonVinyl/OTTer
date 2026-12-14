@@ -61,5 +61,5 @@ Its motto: "Over The Top. Under Control." The product goal and all requirements 
   - **"OTT Model" dynamics engine** (default; `Source/dsp/OttModel.h`): an independent C++ port of Faust `co.xfer_ott` (MIT). 1.0 projects migrate to "Legacy (v1.0)".
   - Measured against the real OTT 1.37 via `OTTerTests --vs-ott` (`docs/measurements/`).
   - Scalable window (60–250 %).
-  - 59 checks
+  - 57 checks
 - **Not yet done:** everything in `docs/BRIEF.md` phases 1–23 beyond that. Start at the first unchecked item in `docs/ROADMAP.md`.
