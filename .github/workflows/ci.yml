@@ -14,7 +14,7 @@ jobs:
           submodules: recursive
 
       - name: Configure
-        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+        run: cmake -B build -A x64
 
       - name: Build tests + VST3
         run: cmake --build build --config Release --target OTTerTests OTTer_VST3 --parallel
