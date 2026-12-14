@@ -668,6 +668,186 @@ static void autoGainChecks()
            "Learned Auto Gain is fixed and survives state recall", String (saved, 2) + " dB");
 }
 
+static void bypassAndDeltaChecks()
+{
+    constexpr double rate = 48000.0;
+    constexpr int block = 480;
+    const auto input = noise (12000, 0.18f, 29);
+    for (int mode : { (int) linearHQ, (int) linearLite, (int) classic })
+    for (bool host : { false, true })
+    {
+        OTTerProcessor p;
+        setP (p, pid::mode, (float) mode);
+        setP (p, pid::bypass, host ? 0.0f : 1.0f);
+        setP (p, pid::delta, 1.0f);
+        setP (p, pid::inGain, 7.0f);
+        setP (p, pid::outGain, 12.0f);
+        setP (p, pid::clip, 1.0f);
+        p.prepareToPlay (rate, block);
+        AudioBuffer<float> output (input);
+        MidiBuffer midi;
+        for (int start = 0; start < output.getNumSamples(); start += block)
+        {
+            const int n = jmin (block, output.getNumSamples() - start);
+            AudioBuffer<float> view (output.getArrayOfWritePointers(), output.getNumChannels(), start, n);
+            if (host) p.processBlockBypassed (view, midi);
+            else      p.processBlock (view, midi);
+        }
+        const int delay = p.getLatencySamples();
+        bool exact = true;
+        for (int ch = 0; ch < output.getNumChannels(); ++ch)
+            for (int n = 0; n < output.getNumSamples(); ++n)
+                exact = exact && output.getSample (ch, n) == (n < delay ? 0.0f : input.getSample (ch, n - delay));
+        check (exact, host ? "host bypass is exactly the delayed input" : "internal bypass is exactly the delayed input",
+               String ("mode ") + String (mode) + ", delay " + String (delay));
+    }
+
+    const auto tone = sine (24000, rate, 88.3, 0.2f);
+    auto classicOutput = [&] (float mix, bool delta, bool legacy, float outputGain)
+    {
+        OTTerProcessor p;
+        neutral (p);
+        setP (p, pid::mode, (float) classic);
+        setP (p, pid::mix, mix);
+        setP (p, pid::delta, delta ? 1.0f : 0.0f);
+        setP (p, pid::legacydelta, legacy ? 1.0f : 0.0f);
+        setP (p, pid::outGain, outputGain);
+        p.prepareToPlay (rate, block);
+        return run (p, tone, block);
+    };
+
+    const auto unchanged = classicOutput (50.0f, true, false, 0.0f);
+    const auto legacy = classicOutput (100.0f, true, true, 0.0f);
+    const auto zero = classicOutput (0.0f, true, false, -6.0f);
+    const auto half = tone.getNumSamples() / 2;
+    check (rmsDb (unchanged, half, half) < -100.0f && rmsDb (legacy, half, half) > -25.0f
+               && rmsDb (zero, half, half) < -200.0f,
+           "Corrected Delta removes crossover rotation and scales with Mix",
+           String (rmsDb (unchanged, half, half), 1) + " dBFS neutral, "
+               + String (rmsDb (legacy, half, half), 1) + " dBFS legacy");
+
+    auto expected = classicOutput (100.0f, false, false, 0.0f);
+    expected.applyGain (0.5f * (Decibels::decibelsToGain (-6.0f) - 1.0f));
+    const auto delta = classicOutput (50.0f, true, false, -6.0f);
+    const float error = nullDb (expected, delta, 0);
+    check (error < -100.0f, "Delta retains the weighted processed change", String (error, 1) + " dBFS residual");
+
+    OTTerProcessor migrated;
+    auto old = migrated.apvts.copyState();
+    old.setProperty ("stateVersion", 2, nullptr);
+    MemoryBlock snapshot;
+    AudioProcessor::copyXmlToBinary (*old.createXml(), snapshot);
+    migrated.setStateInformation (snapshot.getData(), (int) snapshot.getSize());
+    check (migrated.apvts.getRawParameterValue (pid::legacydelta)->load() > 0.5f,
+           "pre-v3 projects retain their Delta reference", "legacy");
+
+    OTTerProcessor ramp;
+    neutral (ramp);
+    setP (ramp, pid::mode, (float) classic);
+    setP (ramp, pid::outGain, -12.0f);
+    ramp.prepareToPlay (rate, block);
+    AudioBuffer<float> dc (2, 12000);
+    for (int ch = 0; ch < dc.getNumChannels(); ++ch)
+        for (int n = 0; n < dc.getNumSamples(); ++n)
+            dc.setSample (ch, n, 0.2f);
+    const auto active = run (ramp, dc, block);
+    setP (ramp, pid::bypass, 1.0f);
+    const auto entering = run (ramp, dc, block);
+    setP (ramp, pid::bypass, 0.0f);
+    const auto leaving = run (ramp, dc, block);
+    const float wet = active.getSample (0, active.getNumSamples() - 1);
+    check (std::abs (entering.getSample (0, 0) - wet) < 0.001f
+               && entering.getSample (0, 2000) == 0.2f
+               && std::abs (leaving.getSample (0, 0) - 0.2f) < 0.001f
+               && std::abs (leaving.getSample (0, 2000) - wet) < 0.001f,
+           "internal bypass transitions smoothly in both directions", "20 ms ramp");
+}
+
+static void persistenceChecks()
+{
+    OTTerProcessor p;
+    const std::pair<const char*, float> settings[] {
+        { pid::guard, 1.0f }, { pid::limitUp, 1.0f }, { pid::maxUp, 7.0f },
+        { pid::noiseFloor, -66.0f }, { pid::noiseRange, 21.0f },
+        { pid::punch, 38.0f }, { pid::onset, 12.0f }, { pid::recovery, 49.0f },
+        { pid::mix, 43.0f }, { pid::phasematch, 1.0f }, { pid::autoGain, 1.0f },
+        { pid::automode, (float) autoLearned }, { pid::autofreeze, 1.0f },
+        { pid::bypass, 1.0f }
+    };
+
+    ValueTree oldState (p.apvts.state.getType());
+    oldState.setProperty ("stateVersion", 2, nullptr);
+    oldState.appendChild (ValueTree ("PARAM", { { "id", pid::depth }, { "value", 37.0f } }), nullptr);
+    MemoryBlock version2;
+    AudioProcessor::copyXmlToBinary (*oldState.createXml(), version2);
+
+    for (const auto& entry : settings) setP (p, entry.first, entry.second);
+    MemoryBlock latest;
+    p.getStateInformation (latest);
+    p.setStateInformation (version2.getData(), (int) version2.getSize());
+
+    auto value = [&] (const char* id) { return p.apvts.getRawParameterValue (id)->load(); };
+    bool defaults = std::abs (value (pid::depth) - 37.0f) < 0.001f
+                    && value (pid::legacydelta) == 1.0f;
+    for (const auto& entry : settings)
+    {
+        const auto* param = p.apvts.getParameter (entry.first);
+        defaults &= std::abs (value (entry.first) - param->convertFrom0to1 (param->getDefaultValue())) < 0.001f;
+    }
+    check (defaults, "old state resets omitted controls on a reused instance", "v2 to v3");
+
+    p.setStateInformation (latest.getData(), (int) latest.getSize());
+    bool recalled = value (pid::legacydelta) == 0.0f;
+    for (const auto& entry : settings)
+        recalled &= std::abs (value (entry.first) - entry.second) < 0.001f;
+    check (recalled, "protection and signal controls survive project recall", "v3 round trip");
+
+    constexpr double rate = 48000.0;
+    const auto tone = sine (72000, rate, 380.0, 0.05f);
+    auto neutralGain = [&] (float db)
+    {
+        neutral (p);
+        for (int band = 0; band < numBands; ++band)
+            setP (p, bandId (band, pid::gain), db);
+        setP (p, pid::autoGain, 1.0f);
+        setP (p, pid::bypass, 0.0f);
+    };
+
+    resetAll (p);
+    neutralGain (-3.0f);
+    setP (p, pid::automode, (float) autoLearn);
+    p.prepareToPlay (rate, 512);
+    run (p, tone);
+    const float learnedBefore = p.meters.autoGainDb.load();
+
+    setP (p, pid::automode, (float) autoAdaptive);
+    neutralGain (9.0f);
+    run (p, tone);
+    run (p, tone);
+    setP (p, pid::autofreeze, 1.0f);
+    const float frozenBefore = p.meters.autoGainDb.load();
+
+    p.setOtterMode (true);
+    neutralGain (12.0f);
+    setP (p, pid::automode, (float) autoLearn);
+    run (p, tone);
+    const float temporary = p.meters.autoGainDb.load();
+    p.setOtterMode (false);
+    run (p, tone);
+    const float frozenAfter = p.meters.autoGainDb.load();
+    const bool recalledFreeze = value (pid::autofreeze) == 1.0f && value (pid::automode) == (float) autoAdaptive;
+
+    setP (p, pid::automode, (float) autoLearned);
+    run (p, tone);
+    const float learnedAfter = p.meters.autoGainDb.load();
+    check (recalledFreeze && std::abs (frozenBefore + 9.0f) < 0.1f
+               && std::abs (learnedBefore - 3.0f) < 0.1f && temporary < -10.0f
+               && std::abs (frozenAfter - frozenBefore) < 0.1f
+               && std::abs (learnedAfter - learnedBefore) < 0.1f,
+           "Certified Otter Mode restores frozen and learned Auto Gain",
+           String (frozenAfter, 2) + " dB frozen, " + String (learnedAfter, 2) + " dB learned");
+}
+
 namespace vsott { int run (const StringArray& args); }
 
 using CrossoverResponse = std::array<std::complex<double>, numBands + 1>;
@@ -1152,6 +1332,8 @@ int main (int argc, char** argv)
     }
 
     modelChecks();
+    persistenceChecks();
+    bypassAndDeltaChecks();
     autoGainChecks();
     mixChecks();
     punchChecks();

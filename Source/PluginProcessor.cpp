@@ -125,6 +125,8 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::autofreeze, 3 }, "Freeze Auto Gain", false));
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::automode, 3 },
                     "Auto Gain Mode", StringArray { "Adaptive", "Learn", "Learned" }, 0));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::bypass, 3 }, "Internal Bypass", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::legacydelta, 3 }, "Legacy Delta Reference", false));
     return layout;
 }
 
@@ -162,6 +164,8 @@ OTTerProcessor::OTTerProcessor()
     pphasematch = apvts.getRawParameterValue (pid::phasematch);
     pautofreeze = apvts.getRawParameterValue (pid::autofreeze);
     pautomode = apvts.getRawParameterValue (pid::automode);
+    pbypass = apvts.getRawParameterValue (pid::bypass);
+    plegacydelta = apvts.getRawParameterValue (pid::legacydelta);
     pEngine = apvts.getRawParameterValue (pid::engine);
 
     for (int b = 0; b < numBands; ++b)
@@ -230,6 +234,8 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     wetDelay.prepare (maxDelay);
     rawDelay.prepare (maxDelay);
     rawBuf.setSize (2, maxBlock);
+    bypassSm.reset (sr, 0.02);
+    bypassSm.setCurrentAndTargetValue (0.0f);
     mixSm.reset (sr, 0.02);
     mixSm.setCurrentAndTargetValue (pmix->load() * 0.01f);
     phaseMatchSm.reset (sr, 0.02);
@@ -255,7 +261,7 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     depthSm.reset (sr, 0.02); depthSm.setCurrentAndTargetValue (pDepth->load() * 0.01f);
     autoSm.reset (sr, 0.3);
     const int autoMode = (int) pautomode->load();
-    const bool autoOn = pAuto->load() > 0.5f && pDelta->load() <= 0.5f;
+    const bool autoOn = pAuto->load() > 0.5f && ! (pDelta->load() > 0.5f && plegacydelta->load() > 0.5f);
     const float savedDb = autoMode != autoAdaptive ? learnedAutoGainDb.load()
                          : pautofreeze->load() > 0.5f ? adaptiveAutoGainDb.load() : 0.0f;
     autoSm.setCurrentAndTargetValue (Decibels::decibelsToGain (autoOn ? savedDb : 0.0f));
@@ -521,19 +527,30 @@ void OTTerProcessor::setOtterMode (bool on)
 
     if (on)
     {
-        preOtterState = apvts.copyState();
+        getStateInformation (preOtterState);
         const int keep = currentPreset;
         applyPreset (1);
         currentPreset = keep;
     }
-    else if (preOtterState.isValid())
+    else if (preOtterState.getSize() != 0)
     {
-        apvts.replaceState (preOtterState);
+        setStateInformation (preOtterState.getData(), (int) preOtterState.getSize());
+        preOtterState.reset();
     }
 }
 
 //==============================================================================
 void OTTerProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
+{
+    processAudio (buffer, false);
+}
+
+void OTTerProcessor::processBlockBypassed (AudioBuffer<float>& buffer, MidiBuffer&)
+{
+    processAudio (buffer, true);
+}
+
+void OTTerProcessor::processAudio (AudioBuffer<float>& buffer, bool hostBypassed)
 {
     ScopedNoDenormals noDenormals;
     const int numIn = getTotalNumInputChannels(), numOut = getTotalNumOutputChannels();
@@ -544,7 +561,7 @@ void OTTerProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
     for (int start = 0; start < total;)
     {
         const int count = jmin (maxBlock, total - start);
-        processChunk (buffer, start, count);
+        processChunk (buffer, start, count, hostBypassed);
         start += count;
     }
 }
@@ -564,7 +581,7 @@ static void storeMax (std::atomic<float>& a, float v)
         a.store (v, std::memory_order_relaxed);
 }
 
-void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
+void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n, bool hostBypassed)
 {
     using namespace otter;
     const int numCh = jmin (buffer.getNumChannels(), 2);
@@ -575,6 +592,11 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
 
     // --- mode switch -------------------------------------------------------
     const int mode = jlimit (0, 2, (int) pMode->load());
+    const float bypass = hostBypassed || pbypass->load() > 0.5f ? 1.0f : 0.0f;
+    if (lastMode < 0)
+        bypassSm.setCurrentAndTargetValue (bypass);
+    else
+        bypassSm.setTargetValue (bypass);
     const bool modeChanged = mode != lastMode;
     if (modeChanged && retiringFirBank >= 0)
         finishFirTransition();
@@ -778,7 +800,8 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
     depthSm.setTargetValue (pDepth->load() * 0.01f);
     outSm.setTargetValue (Decibels::decibelsToGain (pOut->load()));
     const bool deltaOn = pDelta->load() > 0.5f;
-    const bool autoOn  = pAuto->load() > 0.5f && ! deltaOn;
+    const bool legacyDelta = deltaOn && plegacydelta->load() > 0.5f;
+    const bool autoOn  = pAuto->load() > 0.5f && ! legacyDelta;
     const bool clipOn  = pClip->load() > 0.5f;
     mixSm.setTargetValue (pmix->load() * 0.01f);
     phaseMatchSm.setTargetValue (pphasematch->load() > 0.5f ? 1.0f : 0.0f);
@@ -813,7 +836,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
         const float d = depthIsMix ? depthSm.getNextValue() : 1.0f;
         float ol = dry[0][i] + d * (l - dry[0][i]);
         float orr = dry[1][i] + d * (r - dry[1][i]);
-        if (deltaOn) { ol -= dry[0][i]; orr -= dry[1][i]; }
+        if (legacyDelta) { ol -= dry[0][i]; orr -= dry[1][i]; }
 
         if (trackAutoGain)
         {
@@ -844,8 +867,27 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
         const float mixDryL = blendAudio (rawL, matchedL, phaseMatch);
         const float mixDryR = blendAudio (rawR, matchedR, phaseMatch);
         const float mix = mixSm.getNextValue();
-        ol = blendAudio (mixDryL, ol, mix);
-        orr = blendAudio (mixDryR, orr, mix);
+        if (deltaOn)
+        {
+            // The common parallel-dry portion cancels. The remaining reference
+            // follows the match of the wet crossover and Legacy Depth blend.
+            if (! legacyDelta)
+            {
+                ol -= blendAudio (rawL, matchedL, d);
+                orr -= blendAudio (rawR, matchedR, d);
+            }
+            ol *= mix;
+            orr *= mix;
+        }
+        else
+        {
+            ol = blendAudio (mixDryL, ol, mix);
+            orr = blendAudio (mixDryR, orr, mix);
+        }
+
+        const float bypassValue = bypassSm.getNextValue();
+        ol = blendAudio (ol, rawL, bypassValue);
+        orr = blendAudio (orr, rawR, bypassValue);
 
         outPk = jmax (outPk, std::abs (ol), std::abs (orr));
         io[0][i] = ol;
@@ -917,6 +959,10 @@ void OTTerProcessor::setStateInformation (const void* data, int sizeInBytes)
     if (version < 2)
         if (auto* p = apvts.getParameter (otter::pid::engine))
             p->setValueNotifyingHost (p->convertTo0to1 ((float) otter::legacyV1));
+
+    // The existing Delta ID remains automatable. Older projects keep its original reference.
+    if (version < 3)
+        apvts.getParameter (otter::pid::legacydelta)->setValueNotifyingHost (1.0f);
 }
 
 AudioProcessorEditor* OTTerProcessor::createEditor()

@@ -37,6 +37,8 @@ namespace pid
     inline constexpr const char* phasematch = "phasematch";
     inline constexpr const char* autofreeze = "autofreeze";
     inline constexpr const char* automode = "automode";
+    inline constexpr const char* bypass = "bypass";
+    inline constexpr const char* legacydelta = "legacydelta";
     // per band suffixes
     inline constexpr const char* thrDown = "thrdown";
     inline constexpr const char* thrUp   = "thrup";
@@ -84,6 +86,8 @@ public:
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using AudioProcessor::processBlock;
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using AudioProcessor::processBlockBypassed;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -132,7 +136,8 @@ public:
 
 private:
     void timerCallback() override;
-    void processChunk (juce::AudioBuffer<float>& buffer, int start, int num);
+    void processAudio (juce::AudioBuffer<float>& buffer, bool hostBypassed);
+    void processChunk (juce::AudioBuffer<float>& buffer, int start, int num, bool hostBypassed);
     void getCrossoverFreqs (float& f1, float& f2) const;
     void prepareFirBank (int bank, float f1, float f2);
     void finishFirTransition() noexcept;
@@ -162,6 +167,8 @@ private:
     std::atomic<float>* pphasematch;
     std::atomic<float>* pautofreeze;
     std::atomic<float>* pautomode;
+    std::atomic<float>* pbypass;
+    std::atomic<float>* plegacydelta;
     std::atomic<float>* pEngine;
 
     // The control thread builds a free bank. The audio thread owns active and retiring banks.
@@ -190,7 +197,7 @@ private:
     void snapModelSmoothers();
 
     juce::AudioBuffer<float> rawBuf, dryBuf, wetBuf, bandBuf[otter::numBands];
-    juce::SmoothedValue<float> mixSm, phaseMatchSm;
+    juce::SmoothedValue<float> mixSm, phaseMatchSm, bypassSm;
     juce::SmoothedValue<float> inSm, outSm, depthSm, autoSm;
 
     double sr = 48000.0;
@@ -199,7 +206,7 @@ private:
     float msDry = 0.0f, msOut = 0.0f, autoCoef = 0.0f;
 
     void setParam (const juce::String& id, float value);
-    juce::ValueTree preOtterState;
+    juce::MemoryBlock preOtterState;
     bool otterMode = false;
     std::atomic<bool> resetAutoGain { false };
     std::atomic<float> adaptiveAutoGainDb { 0.0f }, learnedAutoGainDb { 0.0f };

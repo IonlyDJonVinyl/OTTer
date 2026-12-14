@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Bypass ramps to the original delayed signal. Delta subtracts the crossover-matched raw reference from wet after gain and clipping, scaled by Mix. Legacy Depth interpolates the reference too. States before v3 retain the original Delta order.
 - Added adaptive and learned RMS gain matching, a freeze switch and applied compensation readout. The dry reference follows input trim. Measurement precedes compensation, manual output trim, clipping and Mix.
 - Independent 20 ms Mix and dry-source ramps. Original Dry is latency-aligned pre-trim input. Phase-Matched Dry follows the two Classic allpasses. Wet includes gain compensation, output trim and clipping.
 - Punch Protect compares fast and slow per-band power. It temporarily relaxes up to half of downward reduction, capped at 6 dB. Amount defaults to zero. Onset threshold and recovery are adjustable.

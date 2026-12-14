@@ -67,7 +67,8 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
   - Tested exact Original Dry in all modes including input/output trim and clipping, Classic phase matching and a live ramp. Default is 100 percent wet.
 - [x] **Auto Gain v2.** Freeze, learned mode, readout.
   - Tested Freeze, Learn, Learned and state recall. Learn integrates active blocks until switched to Learned. Freeze holds the target while the 300 ms ramp finishes.
-- [ ] **True bypass, correct Delta.**
+- [x] **True bypass, correct Delta.**
+  - Tested internal and host bypass paths at all three latencies, ramps, Delta null and old Delta recall.
 - [ ] **Thresholds.** Independent thresholds plus gap.
 - [ ] **Stereo Link.**
 - [ ] **Per-band controls.** Dynamics bypass, branch bypass, mute.

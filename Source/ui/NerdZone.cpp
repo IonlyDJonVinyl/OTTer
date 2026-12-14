@@ -56,6 +56,8 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     gainModeAttachment = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (s, pid::automode, gainMode);
     addChildComponent (gainMode);
     addToggle (3, 344, pid::autofreeze, "FREEZE AUTO GAIN", "Pause measurement and hold the current target.");
+    addToggle (3, 398, pid::bypass, "INTERNAL BYPASS", "Return the original delayed input, overriding Delta, clipping and trims.");
+    addToggle (3, 436, pid::legacydelta, "LEGACY DELTA", "Use the original Delta reference and gain order for older projects.");
     refreshReadouts();
     showPage();
 }
