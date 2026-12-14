@@ -51,7 +51,7 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 - [ ] **Refit the model's constants to OTT 1.37** with the harness. The upward slope and the mid band's downward ratio are off systematically by 0.2–0.5 dB. Keep the 1.3.1 constants available for comparison.
 - [ ] **Reference comparison harness.** Static transfer curves, OTTer vs. a reference implementation, with median, max and p95 error.
 - [ ] **Crossover measurements.** Magnitude, phase, group delay and reconstruction at several sample rates.
-- [ ] **Latency.** Actual vs. reported, for every mode.
+- [x] **Latency.** Actual vs. reported, for every mode. *Tested:* impulse peak = reported latency at 44.1/48/88.2/96/176.4/192 kHz × HQ/Lite/Classic, block 480, dynamics on (HQ 2047 @48k, 8190 @192k; Lite 511/2046; Classic 0).
 - [ ] **Meters.** Show real DSP state.
 - [ ] **Real-time safety.** Review `processBlock`.
 ### P1

@@ -574,6 +574,38 @@ int main (int argc, char** argv)
                "cooked " + String (cooked) + ", back " + String (back));
     }
 
+    // 9. Latency: the reported latency is the real one, per mode and sample rate,
+    //    with a block size that is not a power of two.
+    {
+        String detail;
+        bool ok = true;
+        for (double rate : { 44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0 })
+            for (int mode : { (int) linearHQ, (int) linearLite, (int) classic })
+            {
+                OTTerProcessor q;
+                q.prepareToPlay (rate, 480);
+                resetAll (q);
+                setP (q, pid::depth, 100.0f); // dynamics on: the gain must not move the peak
+                setP (q, pid::mode, (float) mode);
+                q.updateReportedLatency();
+                warmUp (q);
+                const int n = (int) rate, at = n / 4;
+                AudioBuffer<float> in (2, n);
+                in.clear();
+                in.setSample (0, at, 0.01f); in.setSample (1, at, 0.01f);
+                const auto out = run (q, in, 480);
+                int peak = 0;
+                for (int i = 0; i < n; ++i)
+                    if (std::abs (out.getSample (0, i)) > std::abs (out.getSample (0, peak))) peak = i;
+                const int measured = peak - at, reported = q.getLatencySamples();
+                // Classic is minimum phase: its impulse peak sits within a few samples of 0
+                const bool good = mode == classic ? (reported == 0 && measured >= 0 && measured < 8) : measured == reported;
+                if (! good) { ok = false; detail << "FAIL " << rate << " Hz mode " << mode << ": measured " << measured << " reported " << reported << "; "; }
+                else if (rate == 48000.0 || rate == 192000.0) detail << (int) (rate / 1000) << "k/m" << mode << " " << measured << "; ";
+            }
+        check (ok, "measured latency = reported (6 rates x 3 modes, block 480)", detail);
+    }
+
     // 8. Scalable window: resizing scales the whole UI, the scale is saved and restored.
     {
         OTTerProcessor q;
