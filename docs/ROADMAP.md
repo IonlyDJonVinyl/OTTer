@@ -56,7 +56,8 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 - [x] **Latency.** Actual vs. reported, for every mode. *Tested:* impulse peak = reported latency at 44.1/48/88.2/96/176.4/192 kHz × HQ/Lite/Classic, block 480, dynamics on (HQ 2047 @48k, 8190 @192k; Lite 511/2046; Classic 0).
 - [x] **Meters.** Show real DSP state.
   - Tested both engines through processor meter publication. Detector and output peaks remain distinct. The cyan and orange trails show upward gain and floor-limited reduction. Legacy shows its signed smoothed net gain. M/S peaks span both channels and can occur at different times.
-- [ ] **Real-time safety.** Review `processBlock`.
+- [x] **Real-time safety.** Review `processBlock`.
+  - Reviewed [callback and FIR handoff](REALTIME.md). Replaced JUCE convolution in the callback, bounded scratch space and guarded invalid samples. Tested successive cutoff changes and malformed input. Measured worst absolute error 0.0000002634 against direct convolution on the stereo test. No timing or heap trace.
 ### P1
 - [ ] **Noise Guard** (switchable) and max upward gain.
 - [ ] **Punch Protect.**

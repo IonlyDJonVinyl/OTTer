@@ -3,6 +3,17 @@
 
 using namespace juce;
 
+static_assert (std::atomic<int>::is_always_lock_free
+               && std::atomic<float>::is_always_lock_free
+               && std::atomic<bool>::is_always_lock_free);
+
+static float sanitiseSample (float x) noexcept
+{
+    // Keep headroom for cascaded gain and mean-square detection on malformed buffers.
+    constexpr float maxSample = 1.0e8f;
+    return std::isfinite (x) ? jlimit (-maxSample, maxSample, x) : 0.0f;
+}
+
 namespace otter
 {
 int tapsForMode (int mode, double sampleRate)
@@ -141,12 +152,6 @@ OTTerProcessor::OTTerProcessor()
         p.solo    = apvts.getRawParameterValue (bandId (b, pid::solo));
     }
 
-    for (int m = 0; m < 2; ++m)
-    {
-        convLow[m]  = std::make_unique<dsp::Convolution> (convQueue);
-        convHigh[m] = std::make_unique<dsp::Convolution> (convQueue);
-    }
-
     ap2.setType (dsp::LinkwitzRileyFilterType::allpass);
     updateReportedLatency();
     startTimerHz (20);
@@ -169,16 +174,24 @@ bool OTTerProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     using namespace otter;
-    sr = sampleRate;
-    maxBlock = jmax (16, samplesPerBlock);
-
-    rebuildCrossoverNow();
-    const dsp::ProcessSpec spec { sr, (uint32) maxBlock, 2 };
-    for (int m = 0; m < 2; ++m)
     {
-        convLow[m]->prepare (spec);
-        convHigh[m]->prepare (spec);
+        // The host serialises prepareToPlay with processBlock. The timer may still run.
+        const ScopedLock sl (designLock);
+        sr = sampleRate;
+        maxBlock = jlimit (16, 4096, samplesPerBlock);
+        pendingFirBank.store (-1, std::memory_order_relaxed);
+        activeFirBank = 0;
+        retiringFirBank = -1;
+
+        getCrossoverFreqs (loadedF1, loadedF2);
+        prepareFirBank (activeFirBank, loadedF1, loadedF2);
+        freeFirBank.store (1, std::memory_order_release);
     }
+
+    firTransition.reset (sr, 0.05);
+    firOldLow.setSize (2, maxBlock);
+    firOldHigh.setSize (2, maxBlock);
+    const dsp::ProcessSpec spec { sr, (uint32) maxBlock, 2 };
     lr1.prepare (spec);
     lr2.prepare (spec);
     ap2.prepare (spec);
@@ -294,14 +307,9 @@ void OTTerProcessor::getCrossoverFreqs (float& f1, float& f2) const
     f1 = jlimit (20.0f, f2 / 1.5f, pXLow->load());
 }
 
-void OTTerProcessor::rebuildCrossoverNow()
+void OTTerProcessor::prepareFirBank (int bank, float f1, float f2)
 {
     using namespace otter;
-    const ScopedLock sl (designLock);
-
-    float f1, f2;
-    getCrossoverFreqs (f1, f2);
-
     for (int m = 0; m < 2; ++m)
     {
         const int N = tapsForMode (m, sr);
@@ -309,30 +317,45 @@ void OTTerProcessor::rebuildCrossoverNow()
         const auto lp1 = designLowpass (sr, f1, N);
         const auto lp2 = designLowpass (sr, f2, N);
 
-        AudioBuffer<float> lo (2, N), hi (2, N);
+        AudioBuffer<float> lo (1, N), hi (1, N);
         for (int n = 0; n < N; ++n)
         {
-            const float h = -lp2[(size_t) n] + (n == M ? 1.0f : 0.0f);
-            for (int c = 0; c < 2; ++c)
-            {
-                lo.setSample (c, n, lp1[(size_t) n]);
-                hi.setSample (c, n, h);
-            }
+            lo.setSample (0, n, lp1[(size_t) n]);
+            hi.setSample (0, n, -lp2[(size_t) n] + (n == M ? 1.0f : 0.0f));
         }
 
-        convLow[m]->loadImpulseResponse (std::move (lo), sr, dsp::Convolution::Stereo::yes,
-                                         dsp::Convolution::Trim::no, dsp::Convolution::Normalise::no);
-        convHigh[m]->loadImpulseResponse (std::move (hi), sr, dsp::Convolution::Stereo::yes,
-                                          dsp::Convolution::Trim::no, dsp::Convolution::Normalise::no);
+        firBanks[bank].low[m].prepare (lo);
+        firBanks[bank].high[m].prepare (hi);
     }
+}
 
+void OTTerProcessor::rebuildCrossoverNow()
+{
+    const ScopedLock sl (designLock);
+    float f1, f2;
+    getCrossoverFreqs (f1, f2);
+    if (std::abs (f1 - loadedF1) <= 0.05f && std::abs (f2 - loadedF2) <= 0.05f)
+        return;
+
+    const int bank = freeFirBank.exchange (-1, std::memory_order_acquire);
+    if (bank < 0)
+        return; // The next timer tick will try the latest settings.
+
+    prepareFirBank (bank, f1, f2);
     loadedF1 = f1;
     loadedF2 = f2;
-    loadedSr = sr;
+    pendingFirBank.store (bank, std::memory_order_release);
+}
+
+void OTTerProcessor::finishFirTransition() noexcept
+{
+    freeFirBank.store (retiringFirBank, std::memory_order_release);
+    retiringFirBank = -1;
 }
 
 void OTTerProcessor::updateReportedLatency()
 {
+    const ScopedLock sl (designLock);
     const int mode = jlimit (0, 2, (int) pMode->load());
     const int lat = mode == otter::classic ? 0 : (otter::tapsForMode (mode, sr) - 1) / 2;
     if (lat != getLatencySamples())
@@ -341,10 +364,7 @@ void OTTerProcessor::updateReportedLatency()
 
 void OTTerProcessor::timerCallback()
 {
-    float f1, f2;
-    getCrossoverFreqs (f1, f2);
-    if (std::abs (f1 - loadedF1) > 0.05f || std::abs (f2 - loadedF2) > 0.05f || sr != loadedSr)
-        rebuildCrossoverNow();
+    rebuildCrossoverNow();
     updateReportedLatency();
 }
 
@@ -456,8 +476,12 @@ void OTTerProcessor::processBlock (AudioBuffer<float>& buffer, MidiBuffer&)
         buffer.clear (c, 0, buffer.getNumSamples());
 
     const int total = buffer.getNumSamples();
-    for (int start = 0; start < total; start += maxBlock)
-        processChunk (buffer, start, jmin (maxBlock, total - start));
+    for (int start = 0; start < total;)
+    {
+        const int count = jmin (maxBlock, total - start);
+        processChunk (buffer, start, count);
+        start += count;
+    }
 }
 
 static void storeMax (std::atomic<float>& a, float v)
@@ -479,13 +503,36 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
 
     // --- mode switch -------------------------------------------------------
     const int mode = jlimit (0, 2, (int) pMode->load());
-    if (mode != lastMode)
+    const bool modeChanged = mode != lastMode;
+    if (modeChanged && retiringFirBank >= 0)
+        finishFirTransition();
+
+    if (retiringFirBank < 0)
+    {
+        const int next = pendingFirBank.exchange (-1, std::memory_order_acquire);
+        if (next >= 0)
+        {
+            retiringFirBank = activeFirBank;
+            activeFirBank = next;
+            if (modeChanged || mode == classic)
+                finishFirTransition();
+            else
+            {
+                // Fill the new FIR history before fading away the old response.
+                firWarmup = tapsForMode (mode, sr) - 1;
+                firTransition.setCurrentAndTargetValue (0.0f);
+                firTransition.setTargetValue (1.0f);
+            }
+        }
+    }
+
+    if (modeChanged)
     {
         lastMode = mode;
         if (mode != classic)
         {
-            convLow[mode]->reset();
-            convHigh[mode]->reset();
+            firBanks[activeFirBank].low[mode].reset();
+            firBanks[activeFirBank].high[mode].reset();
         }
         lr1.reset(); lr2.reset(); ap2.reset();
         const int D = mode == classic ? 0 : (tapsForMode (mode, sr) - 1) / 2;
@@ -514,8 +561,8 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
     for (int i = 0; i < n; ++i)
     {
         const float g = inSm.getNextValue();
-        const float l = io[0][i] * g;
-        const float r = numCh > 1 ? io[1][i] * g : l;
+        const float l = sanitiseSample (io[0][i]) * g;
+        const float r = numCh > 1 ? sanitiseSample (io[1][i]) * g : l;
         inPk = jmax (inPk, std::abs (l), std::abs (r));
 
         if (msMode) { wet[0][i] = 0.5f * (l + r); wet[1][i] = 0.5f * (l - r); }
@@ -547,11 +594,33 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n)
     }
     else
     {
-        auto inBlk = dsp::AudioBlock<float> (wetBuf).getSubBlock (0, (size_t) n);
-        auto loBlk = dsp::AudioBlock<float> (bandBuf[0]).getSubBlock (0, (size_t) n);
-        auto hiBlk = dsp::AudioBlock<float> (bandBuf[2]).getSubBlock (0, (size_t) n);
-        convLow[mode]->process (dsp::ProcessContextNonReplacing<float> (inBlk, loBlk));
-        convHigh[mode]->process (dsp::ProcessContextNonReplacing<float> (inBlk, hiBlk));
+        auto& current = firBanks[activeFirBank];
+        current.low[mode].process (wetBuf, bandBuf[0], n);
+        current.high[mode].process (wetBuf, bandBuf[2], n);
+
+        if (retiringFirBank >= 0)
+        {
+            auto& previous = firBanks[retiringFirBank];
+            previous.low[mode].process (wetBuf, firOldLow, n);
+            previous.high[mode].process (wetBuf, firOldHigh, n);
+            const float* oldLo[] { firOldLow.getReadPointer (0), firOldLow.getReadPointer (1) };
+            const float* oldHi[] { firOldHigh.getReadPointer (0), firOldHigh.getReadPointer (1) };
+
+            const int warmup = jmin (firWarmup, n);
+            firWarmup -= warmup;
+            for (int i = 0; i < n; ++i)
+            {
+                const float mix = i < warmup ? 0.0f : firTransition.getNextValue();
+                for (int c = 0; c < 2; ++c)
+                {
+                    band[0][c][i] = oldLo[c][i] + mix * (band[0][c][i] - oldLo[c][i]);
+                    band[2][c][i] = oldHi[c][i] + mix * (band[2][c][i] - oldHi[c][i]);
+                }
+            }
+
+            if (! firTransition.isSmoothing())
+                finishFirTransition();
+        }
 
         // MID is the exact complement, so the three bands always sum to the delayed input.
         for (int c = 0; c < 2; ++c)

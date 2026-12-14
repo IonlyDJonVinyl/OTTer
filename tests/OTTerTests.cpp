@@ -449,6 +449,41 @@ static void meterChecks()
     }
 }
 
+static void firChecks()
+{
+    Fir fir;
+    const auto input = noise (4567, 0.25f, 182);
+    double error = 0.0;
+    for (int taps : { 63, 128, 129, 1023, 4095 })
+    {
+        const auto coefficients = designLowpass (48000, 2567, taps);
+        AudioBuffer<float> ir (1, taps);
+        ir.copyFrom (0, 0, coefficients.data(), taps);
+        fir.prepare (ir);
+        for (int block : { 63, 480 })
+        {
+            fir.reset();
+            for (int start = 0; start < input.getNumSamples(); start += block)
+            {
+                const int n = jmin (block, input.getNumSamples() - start);
+                AudioBuffer<float> x (2, n), y (2, n);
+                for (int c = 0; c < 2; ++c) x.copyFrom (c, 0, input, c, start, n);
+                fir.process (x, y, n);
+                for (int c = 0; c < 2; ++c)
+                    for (int i = 0; i < n; ++i)
+                    {
+                        double expected = 0.0;
+                        for (int k = 0; k < taps && k <= start + i; ++k)
+                            expected += coefficients[(size_t) k] * (double) input.getSample (c, start + i - k);
+                        const double err = std::abs (expected - y.getSample (c, i));
+                        error = std::isfinite (err) ? std::max (error, err) : 1.0;
+                    }
+            }
+        }
+    }
+    check (error < 2.0e-6, "partitioned stereo FIR vs direct convolution", String (error, 10));
+}
+
 namespace vsott { int run (const StringArray& args); }
 
 using CrossoverResponse = std::array<std::complex<double>, numBands + 1>;
@@ -864,7 +899,74 @@ int main (int argc, char** argv)
     }
 
     crossoverChecks();
+    // Compare hostile input against its sanitised equivalent, including an oversized host block.
+    {
+        bool ok = true;
+        constexpr int length = 10009;
+        for (int mode : { (int) linearHQ, (int) classic })
+            for (int channels : { 1, 2 })
+            {
+                OTTerProcessor actual, reference;
+                for (auto* p : { &actual, &reference })
+                {
+                    p->setPlayConfigDetails (channels, channels, sr, 32768);
+                    setP (*p, pid::mode, (float) mode);
+                    setP (*p, pid::autoGain, 1.0f);
+                    p->prepareToPlay (sr, 32768);
+                }
+
+                AudioBuffer<float> hostile (channels, length), clean (channels, length);
+                for (int c = 0; c < channels; ++c)
+                {
+                    for (int i = 0; i < length; ++i)
+                        hostile.setSample (c, i, 0.01f * std::sin (0.1f * (c + 1) * i));
+                    hostile.setSample (c, 1, 0.0f);
+                    hostile.setSample (c, 20, 0.0f);
+                    hostile.setSample (c, 37, 1.0e8f);
+                }
+                clean.makeCopyOf (hostile);
+                hostile.setSample (0, 1, std::numeric_limits<float>::quiet_NaN());
+                hostile.setSample (0, 20, -std::numeric_limits<float>::infinity());
+                hostile.setSample (0, 37, std::numeric_limits<float>::max());
+
+                MidiBuffer midi;
+                actual.processBlock (hostile, midi);
+                reference.processBlock (clean, midi);
+                for (int c = 0; c < channels; ++c)
+                    for (int i = 0; i < length; ++i)
+                        ok = ok && std::isfinite (hostile.getSample (c, i))
+                                && hostile.getSample (c, i) == clean.getSample (c, i);
+            }
+        check (ok, "oversized blocks and malformed samples", "mono/stereo, HQ/Classic");
+    }
+
+    // While an update is in flight, the next request can use the next returned bank.
+    {
+        OTTerProcessor p;
+        neutral (p);
+        setP (p, pid::mode, (float) linearHQ);
+        setP (p, bandId (0, pid::solo), 1.0f);
+        p.prepareToPlay (sr, 257);
+        const auto tone = sine (12000, sr, 240.0, 0.05f);
+        auto peakAtEnd = [] (const AudioBuffer<float>& out)
+        {
+            return out.getMagnitude (0, out.getNumSamples() - 1500, 1500);
+        };
+        const float initial = peakAtEnd (run (p, tone, 257));
+        setP (p, pid::xlow, 500.0f);
+        p.rebuildCrossoverNow();
+        setP (p, pid::xlow, 180.0f);
+        p.rebuildCrossoverNow();
+        const float first = peakAtEnd (run (p, tone, 257));
+        p.rebuildCrossoverNow();
+        const float latest = peakAtEnd (run (p, tone, 257));
+        check (initial < 0.002f && first > 0.045f && latest < 0.002f,
+               "live FIR bank handoff follows cutoff automation", String (initial, 5) + " / "
+                   + String (first, 5) + " / " + String (latest, 5));
+    }
+
     modelChecks();
+    firChecks();
     meterChecks();
 
     std::cout << (failures == 0 ? "ALL PASSED" : String (failures) + " FAILED") << std::endl;

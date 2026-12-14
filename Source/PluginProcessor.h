@@ -3,6 +3,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <atomic>
 #include "dsp/Dsp.h"
+#include "dsp/Fir.h"
 #include "dsp/OttModel.h"
 
 namespace otter
@@ -91,8 +92,8 @@ public:
 
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
-    // Designs the FIR crossovers for the current settings and hands them to the
-    // convolution engines. Not for the audio thread.
+    // Prepares and publishes a complete FIR bank when one is available.
+    // Call from the control thread, outside audio processing.
     void rebuildCrossoverNow();
     void updateReportedLatency();
 
@@ -120,6 +121,8 @@ private:
     void timerCallback() override;
     void processChunk (juce::AudioBuffer<float>& buffer, int start, int num);
     void getCrossoverFreqs (float& f1, float& f2) const;
+    void prepareFirBank (int bank, float f1, float f2);
+    void finishFirTransition() noexcept;
 
     struct BandParams
     {
@@ -136,9 +139,14 @@ private:
     std::atomic<float>* pMS;    std::atomic<float>* pAuto; std::atomic<float>* pClip; std::atomic<float>* pDelta;
     std::atomic<float>* pEngine;
 
-    // Linear phase crossover: [mode index 0 = HQ, 1 = Lite]
-    juce::dsp::ConvolutionMessageQueue convQueue { 256 };
-    std::unique_ptr<juce::dsp::Convolution> convLow[2], convHigh[2];
+    // The control thread builds a free bank. The audio thread owns active and retiring banks.
+    // Only the two atomic indices transfer ownership between threads.
+    struct FirBank { otter::Fir low[2], high[2]; }; // Mode indices are HQ and Lite.
+    FirBank firBanks[2];
+    std::atomic<int> freeFirBank { -1 }, pendingFirBank { -1 };
+    int activeFirBank = 0, retiringFirBank = -1, firWarmup = 0;
+    juce::SmoothedValue<float> firTransition;
+    juce::AudioBuffer<float> firOldLow, firOldHigh;
 
     // Classic crossover
     juce::dsp::LinkwitzRileyFilter<float> lr1, lr2, ap2;
@@ -169,7 +177,6 @@ private:
 
     juce::CriticalSection designLock;
     float loadedF1 = -1.0f, loadedF2 = -1.0f;
-    double loadedSr = 0.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OTTerProcessor)
 };
