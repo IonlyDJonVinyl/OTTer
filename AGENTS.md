@@ -21,7 +21,9 @@ Its motto: "Over The Top. Under Control." The product goal and all requirements 
 ## Test (always, before committing)
 - `build/OTTerTests_artefacts/Release/OTTerTests.exe` runs the DSP checks. It exits non-zero on failure and the last line must read `ALL PASSED`.
 - `OTTerTests --shot docs/screenshot.png [--nerd]` renders the editor offscreen. Look at the PNG after every UI change.
+- `OTTerTests --shot out.png --scale 0.75` renders the window resized, the way a user would resize it.
 - `OTTerTests --svg out.png <width> file.svg` previews an SVG with the JUCE renderer.
+- `OTTerTests --vs-ott "C:/Program Files/Common Files/VST3/OTT.vst3" dev/vs-ott` measures against the real OTT, if it is installed. This is local only; CI has no OTT.
 - Add a check to `tests/OTTerTests.cpp` for every DSP change. Never weaken an existing check to make it pass.
 
 ## Layout
@@ -56,5 +58,8 @@ Its motto: "Over The Top. Under Control." The product goal and all requirements 
   - linear-phase FIR crossovers (HQ 4095 taps, Lite 1023) with exact reconstruction (MID = delayed input − LOW − HIGH)
   - LR4 "Classic" mode
   - up/down band compressor, auto gain (1 s RMS), M/S, delta, soft clipper, presets, Certified Otter Mode
-  - 23 DSP checks
+  - **"OTT Model" dynamics engine** (default; `Source/dsp/OttModel.h`): an independent C++ port of Faust `co.xfer_ott` (MIT). 1.0 projects migrate to "Legacy (v1.0)".
+  - Measured against the real OTT 1.37 via `OTTerTests --vs-ott` (`docs/measurements/`).
+  - Scalable window (60–250 %).
+  - 59 checks
 - **Not yet done:** everything in `docs/BRIEF.md` phases 1–23 beyond that. Start at the first unchecked item in `docs/ROADMAP.md`.

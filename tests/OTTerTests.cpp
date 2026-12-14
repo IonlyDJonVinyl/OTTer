@@ -106,14 +106,23 @@ static float nullDb (const AudioBuffer<float>& in, const AudioBuffer<float>& out
 }
 
 // Renders the editor to a PNG, with some fake signal in the meters.
-static int screenshot (const String& path, bool nerd)
+static int screenshot (const String& path, bool nerd, float uiScale = 0.0f)
 {
     OTTerProcessor p;
     p.prepareToPlay (48000.0, 512);
     std::unique_ptr<AudioProcessorEditor> ed (p.createEditor());
     if (nerd)
-        if (auto* b = dynamic_cast<Button*> (ed->findChildWithID ("nerd")))
+    {
+        std::function<Component* (Component&)> findNerd = [&] (Component& c) -> Component*
+        {
+            if (c.getComponentID() == "nerd") return &c;
+            for (auto* ch : c.getChildren())
+                if (auto* f = findNerd (*ch)) return f;
+            return nullptr;
+        };
+        if (auto* b = dynamic_cast<Button*> (findNerd (*ed)))
             b->triggerClick();
+    }
     MessageManager::getInstance()->runDispatchLoopUntil (100);
 
     const float det[] = { -14.0f, -24.0f, -30.0f }, out[] = { -22.0f, -28.0f, -33.0f };
@@ -127,7 +136,14 @@ static int screenshot (const String& path, bool nerd)
         MessageManager::getInstance()->runDispatchLoopUntil (40);
     }
 
-    auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, 1.5f);
+    // --scale s: resize the window like a user would, then capture it 1:1
+    if (uiScale > 0.0f)
+    {
+        ed->setSize (roundToInt (ed->getWidth() * uiScale), roundToInt (ed->getHeight() * uiScale));
+        MessageManager::getInstance()->runDispatchLoopUntil (100);
+        std::cout << "window " << ed->getWidth() << " x " << ed->getHeight() << std::endl;
+    }
+    auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, uiScale > 0.0f ? 1.0f : 1.5f);
     File f (File::getCurrentWorkingDirectory().getChildFile (path));
     f.deleteFile();
     FileOutputStream os (f);
@@ -419,7 +435,16 @@ int main (int argc, char** argv)
         return renderSvgs (a);
     }
     if (argc >= 3 && String (argv[1]) == "--shot")
-        return screenshot (argv[2], argc >= 4 && String (argv[3]) == "--nerd");
+    {
+        bool nerd = false;
+        float sc = 0.0f;
+        for (int i = 3; i < argc; ++i)
+        {
+            if (String (argv[i]) == "--nerd") nerd = true;
+            if (String (argv[i]) == "--scale" && i + 1 < argc) sc = String (argv[++i]).getFloatValue();
+        }
+        return screenshot (argv[2], nerd, sc);
+    }
     if (argc >= 4 && String (argv[1]) == "--vs-ott")
         return vsott::run ({ argv[2], argv[3] });
 
@@ -547,6 +572,26 @@ int main (int argc, char** argv)
         const float back = p.apvts.getRawParameterValue (pid::depth)->load();
         check (cooked == 100.0f && std::abs (back - 42.0f) < 0.01f, "certified otter mode restores",
                "cooked " + String (cooked) + ", back " + String (back));
+    }
+
+    // 8. Scalable window: resizing scales the whole UI, the scale is saved and restored.
+    {
+        OTTerProcessor q;
+        q.prepareToPlay (sr, 512);
+        int w2 = 0, h2 = 0;
+        {
+            std::unique_ptr<AudioProcessorEditor> ed (q.createEditor());
+            ed->setSize (ed->getWidth() * 2, ed->getHeight() * 2);
+        }
+        MemoryBlock mb;
+        q.getStateInformation (mb);
+        OTTerProcessor r;
+        r.setStateInformation (mb.getData(), (int) mb.getSize());
+        {
+            std::unique_ptr<AudioProcessorEditor> ed (r.createEditor());
+            w2 = ed->getWidth(); h2 = ed->getHeight();
+        }
+        check (w2 == 2 * 664 && h2 == 2 * 618, "UI scale is saved and restored", String (w2) + " x " + String (h2));
     }
 
     modelChecks();

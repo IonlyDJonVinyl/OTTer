@@ -18,6 +18,7 @@ Status words:
 - [x] **Signal options.** M/S, delta, soft clipper.
 - [x] **Presets.** Seven presets plus Certified Otter Mode (snapshot and restore). *Tested.*
 - [x] **UI.** Header with the user's mascot SVG, six knobs, three band meters with draggable thresholds, Nerd Zone.
+- [x] **Scalable UI.** 60–250 %, fixed aspect ratio, saved in the state. *Tested:* save/restore. Checked in renders at 75 % and 150 %.
 - [x] **GitHub-ready.** `.gitignore`, `.gitattributes`, JUCE as a submodule, CI (`.github/workflows/ci.yml`), `AGENTS.md`.
 
 ## Code audit (inspection only, not yet measured)

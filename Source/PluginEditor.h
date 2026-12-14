@@ -7,14 +7,18 @@
 #include "ui/Header.h"
 #include "ui/NerdZone.h"
 
-class OTTerEditor : public juce::AudioProcessorEditor, private juce::Timer
+// The whole UI at its design size (otter::layout units). OTTerEditor scales it.
+class OTTerView : public juce::Component, private juce::Timer
 {
 public:
-    explicit OTTerEditor (OTTerProcessor&);
-    ~OTTerEditor() override;
+    explicit OTTerView (OTTerProcessor&);
+    ~OTTerView() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
+
+    bool isNerdOpen() const { return nerdOpen; }
+    std::function<void()> onNerdToggled;   // the view changed its design width
 
 private:
     void timerCallback() override;
@@ -50,6 +54,30 @@ private:
 
     otter::ui::NerdZone nerdZone;
     bool nerdOpen = false;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OTTerView)
+};
+
+//==============================================================================
+// The plug-in window: resizable with a fixed aspect ratio. The view is drawn at its
+// design size and scaled as a whole, so every scale stays sharp. The scale is saved
+// with the plug-in state.
+class OTTerEditor : public juce::AudioProcessorEditor
+{
+public:
+    explicit OTTerEditor (OTTerProcessor&);
+
+    void resized() override;
+
+    static constexpr float minScale = 0.6f, maxScale = 2.5f;
+
+private:
+    void applyScale (float scale);
+
+    OTTerProcessor& proc;
+    OTTerView view;
+    juce::ComponentBoundsConstrainer constrainer;
+    float scale = 1.0f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OTTerEditor)
 };

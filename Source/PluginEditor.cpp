@@ -6,8 +6,8 @@ using namespace otter;
 using namespace otter::ui;
 using namespace otter::theme;
 
-OTTerEditor::OTTerEditor (OTTerProcessor& p)
-    : AudioProcessorEditor (p), proc (p),
+OTTerView::OTTerView (OTTerProcessor& p)
+    : proc (p),
       msChip ("M/S", "Mid/Side: compress the middle and the sides separately."),
       autoChip ("AUTO GAIN", "Keeps the output as loud as the input, so louder never fools you into 'better'."),
       clipChip ("CLIP", "Soft clipper on the output. Transparent below -1 dBFS, never above 0 dBFS."),
@@ -105,7 +105,7 @@ OTTerEditor::OTTerEditor (OTTerProcessor& p)
         addAndMakeVisible (*x);
     }
     xHigh.setDoubleClickReturnValue (true, 2500.0);
-    xLow.setDoubleClickReturnValue (true, 88.0);
+    xLow.setDoubleClickReturnValue (true, 88.3);
 
     addChildComponent (nerdZone);
 
@@ -113,22 +113,23 @@ OTTerEditor::OTTerEditor (OTTerProcessor& p)
     startTimerHz (30);
 }
 
-OTTerEditor::~OTTerEditor()
+OTTerView::~OTTerView()
 {
     stopTimer();
     setLookAndFeel (nullptr);
 }
 
-void OTTerEditor::setNerdOpen (bool open)
+void OTTerView::setNerdOpen (bool open)
 {
     nerdOpen = open;
     nerdZone.setVisible (open);
     // the main panel keeps its size; the window grows to the right
     setSize (layout::mainW + (open ? layout::nerdW : 0), layout::height);
+    if (onNerdToggled) onNerdToggled();
 }
 
 //==============================================================================
-void OTTerEditor::paint (Graphics& g)
+void OTTerView::paint (Graphics& g)
 {
     using namespace layout;
     const auto all = getLocalBounds().toFloat();
@@ -176,7 +177,7 @@ void OTTerEditor::paint (Graphics& g)
     }
 }
 
-void OTTerEditor::resized()
+void OTTerView::resized()
 {
     using namespace layout;
 
@@ -228,7 +229,7 @@ void OTTerEditor::resized()
     nerdZone.setBounds (mainW, 0, nerdW, height);
 }
 
-void OTTerEditor::timerCallback()
+void OTTerView::timerCallback()
 {
     auto& m = proc.meters;
     for (int b = 0; b < numBands; ++b)
@@ -239,4 +240,34 @@ void OTTerEditor::timerCallback()
 
     if (nerdOpen)
         nerdZone.refreshReadouts();
+}
+
+//==============================================================================
+OTTerEditor::OTTerEditor (OTTerProcessor& p)
+    : AudioProcessorEditor (p), proc (p), view (p)
+{
+    addAndMakeVisible (view);
+    view.onNerdToggled = [this] { applyScale (scale); }; // same scale, new width
+    setResizable (true, true);
+    applyScale ((float) proc.apvts.state.getProperty ("uiScale", 1.0f));
+}
+
+void OTTerEditor::applyScale (float s)
+{
+    scale = jlimit (minScale, maxScale, s);
+    const int w = view.getWidth(), h = view.getHeight();
+    constrainer.setFixedAspectRatio ((double) w / (double) h);
+    constrainer.setSizeLimits (roundToInt (w * minScale), roundToInt (h * minScale),
+                               roundToInt (w * maxScale), roundToInt (h * maxScale));
+    setConstrainer (&constrainer);
+    setSize (roundToInt (w * scale), roundToInt (h * scale));
+}
+
+void OTTerEditor::resized()
+{
+    // the design height never changes (Nerd Zone only adds width), so it defines the scale
+    scale = jlimit (minScale, maxScale, (float) getHeight() / (float) layout::height);
+    view.setTransform (AffineTransform::scale (scale));
+    view.setTopLeftPosition (0, 0);
+    proc.apvts.state.setProperty ("uiScale", scale, nullptr);
 }

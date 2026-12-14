@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- **Scalable window.**
+  - Drag the corner, or let the host resize it, from 60 % to 250 %. The aspect ratio is fixed and follows the Nerd Zone.
+  - The whole UI is scaled as vector graphics, so it stays sharp at any size.
+  - The scale is saved with the project.
+  - Code: `OTTerView` (design size) inside `OTTerEditor` (scaling).
+- **Measured against the real OTT 1.37.** Hosted VST3 harness: `OTTerTests --vs-ott`. Results in `docs/measurements/`.
 - **New default dynamics engine: "OTT Model".** An independent C++ implementation of the measured OTT 1.3.1 model from the Faust libraries (MIT).
   - Changes in behaviour:
     - mean-square stereo-linked detection, with the model's soft knees, upward cap and gain floor
