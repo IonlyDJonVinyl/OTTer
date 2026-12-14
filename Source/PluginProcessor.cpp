@@ -128,6 +128,16 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::bypass, 3 }, "Internal Bypass", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::legacydelta, 3 }, "Legacy Delta Reference", false));
     layout.add (pct (pid::stereolink, "Stereo Link", 100.0f));
+    // Append additions so the original host parameter order is stable too.
+    for (int b = 0; b < numBands; ++b)
+    {
+        const String n (bandNames[b]);
+        layout.add (pct (bandId (b, pid::bandDepth), n + " Depth", 100.0f));
+        layout.add (std::make_unique<AudioParameterBool> (ParameterID { bandId (b, pid::dynBypass), 3 }, n + " Dynamics Bypass", false));
+        layout.add (std::make_unique<AudioParameterBool> (ParameterID { bandId (b, pid::upBypass), 3 }, n + " Up Bypass", false));
+        layout.add (std::make_unique<AudioParameterBool> (ParameterID { bandId (b, pid::downBypass), 3 }, n + " Down Bypass", false));
+        layout.add (std::make_unique<AudioParameterBool> (ParameterID { bandId (b, pid::mute), 3 }, n + " Mute", false));
+    }
     return layout;
 }
 
@@ -181,6 +191,11 @@ OTTerProcessor::OTTerProcessor()
         p.release = apvts.getRawParameterValue (bandId (b, pid::release));
         p.gain    = apvts.getRawParameterValue (bandId (b, pid::gain));
         p.solo    = apvts.getRawParameterValue (bandId (b, pid::solo));
+        p.depth = apvts.getRawParameterValue (bandId (b, pid::bandDepth));
+        p.dynBypass = apvts.getRawParameterValue (bandId (b, pid::dynBypass));
+        p.upBypass = apvts.getRawParameterValue (bandId (b, pid::upBypass));
+        p.downBypass = apvts.getRawParameterValue (bandId (b, pid::downBypass));
+        p.mute = apvts.getRawParameterValue (bandId (b, pid::mute));
     }
 
     ap2.setType (dsp::LinkwitzRileyFilterType::allpass);
@@ -259,6 +274,19 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (auto* v : { &modelDepth, &modelUp, &modelDown })
         v->reset (sr, 0.02);
     snapModelSmoothers();
+    bool anySoloAtStart = false;
+    for (auto& p : bandP) anySoloAtStart = anySoloAtStart || p.solo->load() > 0.5f;
+    for (int b = 0; b < numBands; ++b)
+    {
+        auto& sm = bandControl[b]; auto& p = bandP[b];
+        for (auto* v : { &sm.depth, &sm.dynamic, &sm.up, &sm.down }) v->reset (sr, 0.02);
+        sm.audible.reset (sr, 0.002);
+        sm.depth.setCurrentAndTargetValue (p.depth->load() * 0.01f);
+        sm.dynamic.setCurrentAndTargetValue (p.dynBypass->load() > 0.5f ? 0.0f : 1.0f);
+        sm.up.setCurrentAndTargetValue (p.upBypass->load() > 0.5f ? 0.0f : 1.0f);
+        sm.down.setCurrentAndTargetValue (p.downBypass->load() > 0.5f ? 0.0f : 1.0f);
+        sm.audible.setCurrentAndTargetValue (p.mute->load() <= 0.5f && (! anySoloAtStart || p.solo->load() > 0.5f) ? 1.0f : 0.0f);
+    }
     lastEngine = -1;
 
     inSm.reset (sr, 0.02);    inSm.setCurrentAndTargetValue (Decibels::decibelsToGain (pIn->load()));
@@ -363,9 +391,12 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
             auto& ms = modelSm[b];
             s[b].td = ms.td.skip (m);
             s[b].tu = jmin (ms.tu.skip (m), s[b].td);
-            s[b].ups = d * up * ms.up.skip (m);
-            s[b].dns = jmin (1.0f, om::downShape (b, d) * om::downStrength (down * ms.down.skip (m)));
-            s[b].makeupDb = om::makeupShape (b, d) * om::bands[b].mk;
+            auto& control = bandControl[b];
+            const float bandD = d * control.depth.skip (m) * control.dynamic.skip (m);
+            const float upOn = control.up.skip (m), downOn = control.down.skip (m);
+            s[b].ups = bandD * up * ms.up.skip (m) * upOn;
+            s[b].dns = jmin (1.0f, om::downShape (b, bandD) * om::downStrength (down * ms.down.skip (m))) * downOn;
+            s[b].makeupDb = om::makeupShape (b, bandD) * om::bands[b].mk;
             s[b].gain = om::Band::dbToGain (ms.gainDb.skip (m));
 
             float det, pk;
@@ -758,9 +789,15 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
     bool anySolo = false;
     for (auto& bp : bandP) anySolo = anySolo || bp.solo->load() > 0.5f;
 
-    float bandOn[numBands];
     for (int b = 0; b < numBands; ++b)
-        bandOn[b] = (! anySolo || bandP[b].solo->load() > 0.5f) ? 1.0f : 0.0f;
+    {
+        auto& p = bandP[b]; auto& sm = bandControl[b];
+        sm.depth.setTargetValue (p.depth->load() * 0.01f);
+        sm.dynamic.setTargetValue (p.dynBypass->load() > 0.5f ? 0.0f : 1.0f);
+        sm.up.setTargetValue (p.upBypass->load() > 0.5f ? 0.0f : 1.0f);
+        sm.down.setTargetValue (p.downBypass->load() > 0.5f ? 0.0f : 1.0f);
+        sm.audible.setTargetValue (p.mute->load() <= 0.5f && (! anySolo || p.solo->load() > 0.5f) ? 1.0f : 0.0f);
+    }
 
     if (engine == ottModel)
     {
@@ -796,8 +833,21 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         s.linked  = ! msMode;
         s.coupling = msMode ? nullptr : stereoLinks;
 
-        float det, outPk, up = 0.0f, down = 0.0f;
-        comps[b].process (band[b][0], band[b][1], n, s, det, outPk, &up, &down);
+        float det = -120.0f, outPk = 0.0f, up = 0.0f, down = 0.0f;
+        const float baseUp = s.up, baseDown = s.down;
+        for (int off = 0; off < n; off += 32)
+        {
+            s.coupling = msMode ? nullptr : stereoLinks + off;
+            const int count = jmin (32, n - off);
+            auto& control = bandControl[b];
+            const float amount = control.depth.skip (count);
+            s.dynamic = control.dynamic.skip (count);
+            s.up = baseUp * amount * control.up.skip (count);
+            s.down = baseDown * amount * control.down.skip (count);
+            float d, pk;
+            comps[b].process (band[b][0] + off, band[b][1] + off, count, s, d, pk, &up, &down);
+            det = jmax (det, d); outPk = jmax (outPk, pk);
+        }
         storeMax (meters.bandUp[b], up);
         storeMax (meters.bandDown[b], down);
         storeMax (meters.bandDet[b], det);
@@ -838,8 +888,9 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         float wl = 0.0f, wr = 0.0f;
         for (int b = 0; b < numBands; ++b)
         {
-            wl += band[b][0][i] * bandOn[b];
-            wr += band[b][1][i] * bandOn[b];
+            const float audible = bandControl[b].audible.getNextValue();
+            wl += band[b][0][i] * audible;
+            wr += band[b][1][i] * audible;
         }
 
         float l = wl, r = wr;

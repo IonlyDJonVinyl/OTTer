@@ -913,6 +913,102 @@ static void stereoLinkChecks()
     }
 }
 
+static void bandControlsChecks()
+{
+    for (int engine : { (int) ottModel, (int) legacyV1 })
+    {
+        OTTerProcessor bypassed, reference;
+        for (auto* p : { &bypassed, &reference })
+        {
+            setP (*p, pid::engine, (float) engine);
+            setP (*p, pid::mode, (float) classic);
+            p->prepareToPlay (48000.0, 512);
+        }
+        for (int b = 0; b < numBands; ++b)
+            setP (bypassed, bandId (b, pid::dynBypass), 1.0f);
+        neutral (reference);
+        if (engine == legacyV1) setP (reference, pid::depth, 100.0f);
+        auto input = sine (48000, 48000.0, 440.0, 0.1f);
+        run (bypassed, input); run (reference, input);
+        auto a = run (bypassed, input), b = run (reference, input);
+        float error = 0.0f;
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < input.getNumSamples(); ++i)
+                error = jmax (error, std::abs (a.getSample (ch, i) - b.getSample (ch, i)));
+        check (error < 1.0e-5f, "band dynamics bypass reaches neutral", String (error, 8));
+        for (int band = 0; band < numBands; ++band) setP (bypassed, bandId (band, pid::mute), 1.0f);
+        auto muted = run (bypassed, input);
+        check (muted.getMagnitude (0, 24000, 24000) < 1.0e-7f, "band mute settles to silence", String (engine));
+    }
+}
+
+static void bandBranchesChecks()
+{
+    constexpr double rate = 48000.0;
+    auto render = [=] (int engine, bool upward, bool bypassParameter)
+    {
+        OTTerProcessor p;
+        setP (p, pid::engine, (float) engine);
+        setP (p, pid::mode, (float) classic);
+        setP (p, bandId (1, pid::solo), 1.0f);
+        if (bypassParameter)
+            setP (p, bandId (1, upward ? pid::upBypass : pid::downBypass), 1.0f);
+        else
+            setP (p, upward ? pid::upward : pid::downward, 0.0f);
+        p.prepareToPlay (rate, 256);
+        const auto tone = sine (72000, rate, 470.0, upward ? 0.0001f : 0.4f);
+        return run (p, tone, 256);
+    };
+    for (int engine : { (int) ottModel, (int) legacyV1 })
+        for (bool upward : { false, true })
+        {
+            const auto bypassed = render (engine, upward, true);
+            const auto globalOff = render (engine, upward, false);
+            float worst = 0.0f;
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 36000; i < 72000; ++i)
+                    worst = jmax (worst, std::abs (bypassed.getSample (ch, i) - globalOff.getSample (ch, i)));
+            check (worst < 1.0e-6f, upward ? "band upward bypass matches branch off" : "band downward bypass matches branch off",
+                   String (engine) + ": " + String (worst, 8));
+        }
+
+    auto soloOutput = [=] (int soloBand, int muteBand)
+    {
+        OTTerProcessor p;
+        neutral (p);
+        setP (p, pid::mode, (float) classic);
+        if (soloBand >= 0) setP (p, bandId (soloBand, pid::solo), 1.0f);
+        if (muteBand >= 0) setP (p, bandId (muteBand, pid::mute), 1.0f);
+        p.prepareToPlay (rate, 256);
+        return run (p, noise (24000, 0.08f, 701), 256);
+    };
+    const auto solo = soloOutput (1, -1);
+    const auto otherMuted = soloOutput (1, 0);
+    const auto soloMuted = soloOutput (1, 1);
+    float difference = 0.0f;
+    for (int ch = 0; ch < 2; ++ch)
+        for (int i = 12000; i < 24000; ++i)
+            difference = jmax (difference, std::abs (solo.getSample (ch, i) - otherMuted.getSample (ch, i)));
+    check (difference < 1.0e-7f && solo.getMagnitude (0, 12000, 12000) > 0.001f
+           && soloMuted.getMagnitude (0, 12000, 12000) < 1.0e-7f,
+           "solo and mute combine per band", String (difference, 9));
+}
+
+static void parameterOrderChecks()
+{
+    OTTerProcessor p;
+    StringArray ids { "depth", "time", "upward", "downward", "in", "out", "mode", "xlow", "xhigh",
+                      "ms", "autogain", "clip", "delta", "engine" };
+    for (const auto* band : { "low", "mid", "high" })
+        for (const auto* suffix : { "thrdown", "thrup", "downamt", "upamt", "att", "rel", "gain", "solo" })
+            ids.add (String (band) + "_" + suffix);
+    bool ordered = true;
+    for (int i = 0; i < ids.size(); ++i)
+        ordered = ordered && p.apvts.getParameter (ids[i]) != nullptr
+                          && p.apvts.getParameter (ids[i])->getParameterIndex() == i;
+    check (ordered, "v2 parameter IDs and indices preserved", String (ids.size()) + " original controls");
+}
+
 namespace vsott { int run (const StringArray& args); }
 
 using CrossoverResponse = std::array<std::complex<double>, numBands + 1>;
@@ -1397,6 +1493,9 @@ int main (int argc, char** argv)
     }
 
     modelChecks();
+    parameterOrderChecks();
+    bandBranchesChecks();
+    bandControlsChecks();
     stereoLinkChecks();
     thresholdChecks();
     persistenceChecks();

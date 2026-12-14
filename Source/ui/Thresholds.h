@@ -81,7 +81,7 @@ public:
         g.setFont (theme::font (11.0f, theme::Weight::semibold));
         for (int b = 0; b < numBands; ++b)
         {
-            const int y = 31 + b * 113;
+            const int y = 31 + (numBands - 1 - b) * 113;
             g.setColour (theme::col::orange);
             g.drawText (bandNames[b], 12, y, 80, 18, juce::Justification::centredLeft);
             g.setColour (theme::col::textDim);
@@ -93,7 +93,7 @@ public:
     {
         for (int b = 0; b < numBands; ++b)
             for (int i = 0; i < 3; ++i)
-                rows[b].controls[i].setBounds (58, 51 + b * 113 + i * 27, 216, 22);
+                rows[b].controls[i].setBounds (58, 51 + (numBands - 1 - b) * 113 + i * 27, 216, 22);
     }
 private:
     struct FineSlider : juce::Slider

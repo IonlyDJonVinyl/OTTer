@@ -94,6 +94,7 @@ struct BandComp
         float thrDown = -30.0f, thrUp = -40.0f; // dB
         float down = 1.0f, up = 1.0f;           // 0..1 amounts
         float attCoef = 0.0f, relCoef = 0.0f;   // one-pole coefficients
+        float dynamic = 1.0f;                   // post-smoothing dynamics bypass ramp
         float gain = 1.0f;                      // linear output gain
         const float* coupling = nullptr;    // optional per-sample L/R link ramp
         bool linked = true;                     // link L/R detection
@@ -138,7 +139,7 @@ struct BandComp
 
     static float outputGain (float g, const Settings& s)
     {
-        return std::exp (g * 0.11512925465f) * s.gain; // 10^(g/20)
+        return std::exp (g * s.dynamic * 0.11512925465f) * s.gain; // 10^(g/20)
     }
 
     // Processes in place. Reports the band's detector peak (dB) and output peak (linear).
@@ -188,8 +189,8 @@ struct BandComp
             L[i] *= multiplier;
             R[i] *= linked ? multiplier : outputGain (gainR, s);
             // Legacy smooths a single net gain; its two branches cannot be separated afterwards.
-            const float lo = std::min (gainL, gainR);
-            const float hi = std::max (gainL, gainR);
+            const float lo = s.dynamic * std::min (gainL, gainR);
+            const float hi = s.dynamic * std::max (gainL, gainR);
             if (upMeter != nullptr) *upMeter = std::max (*upMeter, hi);
             if (downMeter != nullptr) *downMeter = std::max (*downMeter, -lo);
             pk = std::max (pk, std::max (std::abs (L[i]), std::abs (R[i])));

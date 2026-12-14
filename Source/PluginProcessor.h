@@ -40,6 +40,11 @@ namespace pid
     inline constexpr const char* bypass = "bypass";
     inline constexpr const char* legacydelta = "legacydelta";
     inline constexpr const char* stereolink = "stereolink";
+    inline constexpr const char* bandDepth = "banddepth";
+    inline constexpr const char* dynBypass = "dynbypass";
+    inline constexpr const char* upBypass = "upbypass";
+    inline constexpr const char* downBypass = "downbypass";
+    inline constexpr const char* mute = "mute";
     // per band suffixes
     inline constexpr const char* thrDown = "thrdown";
     inline constexpr const char* thrUp   = "thrup";
@@ -149,6 +154,8 @@ private:
         std::atomic<float>* downAmt; std::atomic<float>* upAmt;
         std::atomic<float>* attack;  std::atomic<float>* release;
         std::atomic<float>* gain;    std::atomic<float>* solo;
+        std::atomic<float>* depth; std::atomic<float>* dynBypass;
+        std::atomic<float>* upBypass; std::atomic<float>* downBypass; std::atomic<float>* mute;
     } bandP[otter::numBands];
 
     std::atomic<float>* pDepth; std::atomic<float>* pTime;
@@ -194,6 +201,7 @@ private:
     otter::ottmodel::Band modelBands[otter::numBands];
     struct ModelSmooth { juce::SmoothedValue<float> tu, td, up, down, gainDb; } modelSm[otter::numBands];
     juce::SmoothedValue<float> modelDepth, modelUp, modelDown;
+    struct BandControlSmooth { juce::SmoothedValue<float> depth, dynamic, up, down, audible; } bandControl[otter::numBands];
     int lastEngine = -1;
     void processModelBands (float* band[otter::numBands][2], int n, bool msMode, const float* stereoLinks, float* detDb, float* outPk, float* up, float* down);
     void snapModelSmoothers();

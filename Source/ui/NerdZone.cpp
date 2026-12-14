@@ -1,4 +1,5 @@
 #include "NerdZone.h"
+#include "BandControls.h"
 #include "Thresholds.h"
 #include "Layout.h"
 #include "../PluginProcessor.h"
@@ -65,6 +66,11 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     thresholds->setBounds (14, 212, 288, 380);
     addChildComponent (thresholds);
     addValue (3, 494, pid::stereolink, "Stereo Link", fmtPct, "0% independent L/R, 100% shared dynamics. Mid and Side always run independently.");
+    page.addItem ("Band controls", 5);
+    auto* switches = controls.add (new BandControls (s));
+    switches->getProperties().set ("tab", 5);
+    switches->setBounds (14, 212, 288, 380);
+    addChildComponent (switches);
     refreshReadouts();
     showPage();
 }

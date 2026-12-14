@@ -73,6 +73,7 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
   - Gap writes both existing automated thresholds around their midpoint, with centre constrained to the legal ranges. Checked bounds and gap math. Shift gives fine dragging. Main meter double-click resets both thresholds.
 - [x] **Stereo Link.**
   - Tested full, partial and independent L/R processing. M/S remains independent. Default 100 percent preserves the original linked detectors.
-- [ ] **Per-band controls.** Dynamics bypass, branch bypass, mute.
+- [x] **Per-band controls.** Dynamics bypass, branch bypass, mute.
+  - Dynamics bypass retains trim and removes dynamics and model makeup. Branch bypass keeps makeup. Mute wins over solo. Tested both engines with individual branches, solo, mute and neutral dynamics.
 ### P2 / P3
 See BRIEF.md phase 22.
