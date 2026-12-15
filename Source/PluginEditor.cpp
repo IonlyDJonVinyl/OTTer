@@ -29,12 +29,7 @@ OTTerView::OTTerView (OTTerProcessor& p)
     {
         const int idx = presetBox.getSelectedItemIndex();
         if (idx < 0) return;
-        if (proc.isOtterMode())
-        {
-            proc.setOtterMode (false);
-            otterSwitch.setToggleState (false, dontSendNotification);
-        }
-        proc.applyPreset (idx);
+        proc.requestPreset (idx);
     };
     addAndMakeVisible (presetBox);
 
@@ -240,6 +235,7 @@ void OTTerView::resized()
 
 void OTTerView::timerCallback()
 {
+    presetBox.setSelectedItemIndex (proc.currentPreset, dontSendNotification);
     auto& m = proc.meters;
     for (int b = 0; b < numBands; ++b)
         meters[b]->setLevels (m.bandDet[b].exchange (-120.0f), m.bandOut[b].exchange (-120.0f),

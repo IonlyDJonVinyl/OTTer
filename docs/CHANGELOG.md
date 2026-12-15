@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added persistent A/B settings, copy, parameter Undo/Redo and optional RMS matching. Comparison and preset changes ramp through aligned dry audio. Stop playback for changes that affect latency.
 - Added custom upward/downward knees, maximum branch reduction and Mid and Side trim. The custom span stays within Threshold Gap. Zero keeps native processing.
 - Added an OTT Model Detection page with per-band Model, Peak, RMS and Hybrid selection and optional program-dependent Adaptive Release. The Time control still determines the nominal release. Legacy (v1.0) retains its own detector and timing.
 - Added Sub Protect in the Nerd Zone. Apply less dynamics and makeup to the lowest part of LOW, with at most 9 dB of steady downward-gain restoration and no added latency. Defaults to 0%.

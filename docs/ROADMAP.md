@@ -81,6 +81,7 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 - [x] **Whole-processor benchmark.** [Measured](PERFORMANCE_BENCHMARKS.md) at 48 and 96 kHz, three block sizes, all crossover modes, live FIR handoff and all clip rates. Heap tracing and multi-instance profiling remain open.
 ### P2 / P3
 - [x] **Sub Protect.** An optional complementary correction inside LOW, with Amount and frequency in Protection. [Measured and tested](measurements/sub-protect.md).
+- [x] **A/B and Undo/Redo.** Compare page holds two project-persistent settings slots with directional copy and edit history. Optional RMS matching compares each processed setting to the aligned input.
 - [x] **Adaptive Release and detector modes.** [OTT Model detection](DETECTION.md) adds per-band Peak, RMS and Hybrid with Model as the default. Tests measured burst and sustained recovery at 48 and 96 kHz and steady 35 Hz gain ripple.
 - [x] **Advanced dynamics and M/S.** Per-band upward and downward knees, optional maximum downward reduction, plus independent wet Mid and Side trims.
 See BRIEF.md phase 22.

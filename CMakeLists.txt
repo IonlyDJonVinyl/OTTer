@@ -27,6 +27,7 @@ juce_add_binary_data(OTTerAssets
 
 set(OTTER_SOURCES
     Source/PluginProcessor.cpp
+    Source/Audition.cpp
     Source/PluginEditor.cpp
     Source/ui/Theme.cpp
     Source/ui/OtterLookAndFeel.cpp

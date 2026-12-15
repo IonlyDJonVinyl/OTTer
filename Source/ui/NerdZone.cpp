@@ -1,5 +1,6 @@
 #include "NerdZone.h"
 #include "BandControls.h"
+#include "AuditionPanel.h"
 #include "Thresholds.h"
 #include "Layout.h"
 #include "../PluginProcessor.h"
@@ -127,6 +128,11 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     addValue (7, 575, pid::sideTrim, "Side trim", fmtDb,
               "Adjust processed Side after dynamics, before decoding. Active in stereo M/S mode only.");
 
+    page.addItem ("Compare", 8);
+    auto* comparison = controls.add (new AuditionPanel (proc));
+    comparison->getProperties().set ("tab", 8);
+    comparison->setBounds (14, 212, 288, 365);
+    addChildComponent (comparison);
     refreshReadouts();
     showPage();
 }

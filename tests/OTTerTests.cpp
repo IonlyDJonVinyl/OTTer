@@ -2070,6 +2070,99 @@ static int runBenchmark()
 
 #include "SubProtectReport.h"
 
+static void auditionChecks()
+{
+    auto awaitChange = [] (OTTerProcessor& p)
+    {
+        for (int i = 0; i < 10 && p.auditionChangePending(); ++i)
+            MessageManager::getInstance()->runDispatchLoopUntil (55);
+        return ! p.auditionChangePending();
+    };
+
+    {
+        OTTerProcessor p;
+        auto getDepth = [](OTTerProcessor& processor) { return processor.apvts.getRawParameterValue (pid::depth)->load(); };
+        setP (p, pid::depth, 34);
+        p.selectComparison (1);
+        bool good = awaitChange (p) && p.currentComparison() == 1 && getDepth (p) == 34;
+        setP (p, pid::depth, 76);
+        p.selectComparison (0);
+        good &= awaitChange (p) && p.currentComparison() == 0 && getDepth (p) == 34;
+        MemoryBlock saved;
+        p.getStateInformation (saved);
+        OTTerProcessor restored;
+        restored.setStateInformation (saved.getData(), (int) saved.getSize());
+        restored.selectComparison (1);
+        good &= awaitChange (restored) && restored.currentComparison() == 1 && getDepth (restored) == 76;
+        restored.copyComparison (0);
+        good &= awaitChange (restored) && getDepth (restored) == 34;
+        restored.undoComparison (false);
+        good &= awaitChange (restored) && getDepth (restored) == 76;
+        restored.undoComparison (true);
+        good &= awaitChange (restored) && getDepth (restored) == 34;
+        check (good, "A/B selection, copy, undo, redo and recall", "independent slot values survive project reload");
+
+        setP (p, pid::depth, 50);
+        p.selectComparison (1);
+        p.getStateInformation (saved);
+        p.setStateInformation (saved.getData(), (int) saved.getSize());
+        check (awaitChange (p) && p.currentComparison() == 0 && getDepth (p) == 50,
+               "Project recall cancels an older queued A/B change", "active slot and gain state remain current");
+    }
+
+    {
+        constexpr int rate = 48000, block = 480;
+        OTTerProcessor p;
+        neutral (p);
+        setP (p, pid::mode, classic);
+        setP (p, pid::outGain, -6);
+        p.selectComparison (1);
+        const bool idleReady = awaitChange (p);
+        setP (p, pid::outGain, 6);
+        p.prepareToPlay (rate, block);
+        const auto tone = sine (block, rate, 500.0, 0.12f);
+        AudioBuffer<float> buffer (2, block);
+        MidiBuffer midi;
+        bool drySeen = false;
+        float last = 0.0f, maxStep = 0.0f;
+        for (int i = 0; i < 53; ++i)
+        {
+            if (i == 3) p.selectComparison (0);
+            buffer.makeCopyOf (tone, true);
+            p.processBlock (buffer, midi);
+            bool exactDry = i > 3 && p.auditionChangePending();
+            for (int n = 0; n < block; ++n)
+            {
+                const auto sample = buffer.getSample (0, n);
+                exactDry &= sample == tone.getSample (0, n);
+                if (i > 0) maxStep = jmax (maxStep, std::abs (sample - last));
+                last = sample;
+            }
+            drySeen |= exactDry;
+            MessageManager::getInstance()->runDispatchLoopUntil (10);
+        }
+        check (idleReady && drySeen && !p.auditionChangePending() && maxStep < 0.024f
+                   && p.currentComparison() == 0 && p.apvts.getRawParameterValue (pid::outGain)->load() == -6,
+               "A/B playback uses a continuous ramp through aligned dry",
+               String (maxStep, 6) + " maximum adjacent sample step");
+    }
+
+    {
+        constexpr int rate = 48000, count = 96000;
+        OTTerProcessor p;
+        neutral (p);
+        setP (p, pid::mode, classic);
+        setP (p, pid::outGain, 8);
+        p.prepareToPlay (rate, 256);
+        p.setAuditionMatch (true);
+        const auto input = sine (count, rate, 1000, 0.08f);
+        const auto output = run (p, input, 256);
+        const float delta = rmsDb (output, count / 2, count / 2) - rmsDb (input, count / 2, count / 2);
+        check (std::abs (delta) < 0.10f && std::abs (p.getAuditionGainDb() + 8.0f) < 0.05f,
+               "Comparison gain match measures output trim", String (delta, 4) + " dB residual");
+    }
+}
+
 int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI init;
@@ -2392,6 +2485,7 @@ int main (int argc, char** argv)
     firChecks();
     meterChecks();
     benchmarkStatisticsCheck();
+    auditionChecks();
     checkSubIsolation();
 
     std::cout << (failures == 0 ? "ALL PASSED" : String (failures) + " FAILED") << std::endl;

@@ -230,12 +230,16 @@ OTTerProcessor::OTTerProcessor()
     dryAp1.setType (dsp::LinkwitzRileyFilterType::allpass);
     dryAp2.setType (dsp::LinkwitzRileyFilterType::allpass);
     updateReportedLatency();
+    gestureValues.resize ((size_t) getParameters().size());
+    openGestures.resize (gestureValues.size(), false);
+    for (auto* p : getParameters()) p->addListener (this);
     startTimerHz (20);
 }
 
 OTTerProcessor::~OTTerProcessor()
 {
     stopTimer();
+    for (auto* p : getParameters()) p->removeListener (this);
 }
 
 bool OTTerProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -295,6 +299,7 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sideTrimRamp.setCurrentAndTargetValue (Decibels::decibelsToGain (pSideTrim->load()));
 
     bypassSm.reset (sr, 0.02);
+    prepareAudition();
     bypassSm.setCurrentAndTargetValue (0.0f);
     mixSm.reset (sr, 0.02);
     mixSm.setCurrentAndTargetValue (pMix->load() * 0.01f);
@@ -524,6 +529,7 @@ void OTTerProcessor::updateReportedLatency()
 
 void OTTerProcessor::timerCallback()
 {
+    serviceAudition();
     rebuildCrossoverNow();
     updateReportedLatency();
 }
@@ -653,6 +659,7 @@ void OTTerProcessor::processAudio (AudioBuffer<float>& buffer, bool hostBypassed
         const int count = jmin (maxBlock, total - start);
         processChunk (buffer, start, count, hostBypassed);
         start += count;
+        auditionClock.fetch_add (count, std::memory_order_relaxed);
     }
 }
 
@@ -682,7 +689,8 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
 
     // --- mode switch -------------------------------------------------------
     const int mode = jlimit (0, 2, (int) pMode->load());
-    const float bypass = hostBypassed || pBypass->load() > 0.5f ? 1.0f : 0.0f;
+    const bool holdDry = forceAuditionDry.load (std::memory_order_acquire);
+    const float bypass = hostBypassed || pBypass->load() > 0.5f || holdDry ? 1.0f : 0.0f;
     if (lastMode < 0)
         bypassSm.setCurrentAndTargetValue (bypass);
     else
@@ -933,6 +941,10 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
     outSm.setTargetValue (Decibels::decibelsToGain (pOut->load()));
     const bool deltaOn = pDelta->load() > 0.5f;
     const bool legacyDelta = deltaOn && pLegacydelta->load() > 0.5f;
+    const bool measureAudition = ! deltaOn && auditionMatch.load (std::memory_order_relaxed);
+    const bool applyAudition = measureAudition || auditionGain.isSmoothing() || auditionGain.getCurrentValue() != 1.0f;
+    if (resetAuditionRms.exchange (false, std::memory_order_relaxed))
+        auditionInputPower = auditionOutputPower = 0.0f;
     const bool autoOn  = pAuto->load() > 0.5f && ! legacyDelta;
     const bool clipOn  = pClip->load() > 0.5f;
     mixSm.setTargetValue (pMix->load() * 0.01f);
@@ -1036,6 +1048,8 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
             orr = blendAudio (mixDryR, orr, mix);
         }
 
+        if (applyAudition && ! deltaOn)
+            matchAuditionSample (ol, orr, rawL, rawR, measureAudition && (bypass < 1.0f || holdDry));
         const float bypassValue = bypassSm.getNextValue();
         ol = blendAudio (ol, rawL, bypassValue);
         orr = blendAudio (orr, rawR, bypassValue);
@@ -1047,6 +1061,10 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
 
     // A completely muted wet path gives no valid gain comparison. Accept any
     // nonzero wet signal so legitimate heavy attenuation still gets measured.
+    if (deltaOn) auditionGain.skip (n);
+    if (applyAudition || measureAudition) finishAuditionChunk (measureAudition);
+    atAuditionDry.store (holdDry && bypassSm.getCurrentValue() == 1.0f, std::memory_order_release);
+
     if (hasDrySignal && hasWetSignal)
     {
         auto compensation = [] (double dry, double wet)
@@ -1078,6 +1096,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
 //==============================================================================
 void OTTerProcessor::getStateInformation (MemoryBlock& destData)
 {
+    const ScopedLock lock (settingsLock);
     auto state = apvts.copyState();
     state.setProperty ("stateVersion", otter::stateVersion, nullptr);
     state.setProperty ("learnedAutoGainDb", learnedAutoGainDb.load(), nullptr);
@@ -1088,6 +1107,7 @@ void OTTerProcessor::getStateInformation (MemoryBlock& destData)
 
 void OTTerProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
+    const ScopedLock lock (settingsLock);
     auto xml = getXmlFromBinary (data, sizeInBytes);
     if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
         return;
@@ -1108,6 +1128,10 @@ void OTTerProcessor::setStateInformation (const void* data, int sizeInBytes)
     learnedAutoGainDb.store (loadCompensation ("learnedAutoGainDb"));
     adaptiveAutoGainDb.store (loadCompensation ("adaptiveAutoGainDb"));
     apvts.replaceState (state);
+    parameterUndo.clearUndoHistory();
+    std::fill (openGestures.begin(), openGestures.end(), false);
+    gestureCount = 0;
+    currentPreset.store ((int) state.getProperty ("comparisonPreset", 0));
     resetAutoGain.store (true);
 
     // Migration: OTTer 1.0 states have no version and no engine parameter. Keep them
@@ -1119,6 +1143,7 @@ void OTTerProcessor::setStateInformation (const void* data, int sizeInBytes)
     // The existing Delta ID remains automatable. Older projects keep its original reference.
     if (version < 3)
         apvts.getParameter (otter::pid::legacydelta)->setValueNotifyingHost (1.0f);
+    auditionStateGeneration.fetch_add (1, std::memory_order_release);
 }
 
 AudioProcessorEditor* OTTerProcessor::createEditor()

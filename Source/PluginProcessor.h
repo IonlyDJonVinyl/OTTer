@@ -92,7 +92,8 @@ int tapsForMode (int mode, double sampleRate); // 0 for classic
 } // namespace otter
 
 //==============================================================================
-class OTTerProcessor : public juce::AudioProcessor, private juce::Timer
+class OTTerProcessor : public juce::AudioProcessor, private juce::Timer,
+                       private juce::AudioProcessorParameter::Listener
 {
 public:
     OTTerProcessor();
@@ -134,13 +135,27 @@ public:
     // Presets (not parameters): reset to defaults, then apply overrides.
     static juce::StringArray getPresetNames();
     void applyPreset (int index);
-    int currentPreset = 0;
+    std::atomic<int> currentPreset { 0 };
 
     // "Certified Otter Mode": snapshot current settings, go fully cooked; off restores.
     void setOtterMode (bool on);
     bool isOtterMode() const { return otterMode; }
 
+    juce::UndoManager parameterUndo;
     juce::AudioProcessorValueTreeState apvts;
+
+    // Editor actions enter on the message thread.
+    void requestPreset (int index);
+    void queueAuditionChange (std::function<void()> action);
+    void selectComparison (int slot);
+    void copyComparison (int from);
+    void undoComparison (bool redo);
+    int currentComparison() const;
+    bool auditionChangePending() const;
+    bool canUndoComparison (bool redo);
+    void setAuditionMatch (bool enabled) noexcept;
+    bool getAuditionMatch() const noexcept;
+    float getAuditionGainDb() const noexcept;
 
     struct Meters
     {
@@ -153,6 +168,34 @@ public:
 
 private:
     void timerCallback() override;
+    void serviceAudition();
+    void parameterValueChanged (int, float) override {}
+    void parameterGestureChanged (int index, bool starting) override;
+    void recordParameterEdit (juce::AudioProcessorParameter& param, float oldValue, float newValue);
+    void recordParameterChanges (const juce::ValueTree& before);
+    mutable juce::CriticalSection settingsLock;
+    std::vector<float> gestureValues;
+    std::vector<bool> openGestures;
+    int gestureCount = 0;
+    bool applyingSettings = false;
+    void applyComparisonSlot (const juce::ValueTree&);
+    juce::ValueTree captureComparisonSlot (int slot);
+    void storeComparisonSlot (const juce::ValueTree&);
+    void prepareAudition();
+    void matchAuditionSample (float& left, float& right, float dryL, float dryR, bool measure);
+    void finishAuditionChunk (bool measure);
+
+    std::function<void()> pendingAuditionChange;
+    std::atomic<int> auditionStateGeneration { 0 };
+    int pendingAuditionGeneration = 0;
+    std::atomic<bool> forceAuditionDry { false }, atAuditionDry { false };
+    std::atomic<bool> auditionMatch { false }, resetAuditionRms { false };
+    std::atomic<int> auditionClock { 0 }, auditionHoldFrames { 14400 };
+    std::atomic<float> auditionGainDb { 0.0f };
+    int lastAuditionClock = 0, quietAuditionTicks = 0, auditionReleaseClock = 0;
+    bool auditionHolding = false;
+    float auditionInputPower = 0, auditionOutputPower = 0, auditionCoefficient = 0;
+    juce::SmoothedValue<float> auditionGain;
     void processAudio (juce::AudioBuffer<float>& buffer, bool hostBypassed);
     void processChunk (juce::AudioBuffer<float>& buffer, int start, int num, bool hostBypassed);
     void getCrossoverFreqs (float& f1, float& f2) const;
