@@ -86,4 +86,5 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 - [x] **Nerd Zone Lab.** Live input and output peaks, host block, callback budget, sample rate, latency and Auto Gain. Signal taps are validated against processed audio.
 - [x] **Adaptive Release and detector modes.** [OTT Model detection](DETECTION.md) adds per-band Peak, RMS and Hybrid with Model as the default. Tests measured burst and sustained recovery at 48 and 96 kHz and steady 35 Hz gain ripple.
 - [x] **Advanced dynamics and M/S.** Per-band upward and downward knees, optional maximum downward reduction, plus independent wet Mid and Side trims.
+- [x] **Detector sidechain.** [OTT Model](SIDECHAIN.md) accepts an optional mono or stereo host key. Tested shared alignment, bypass, and a 31.53 dB MID gain difference between MID and LOW key tones.
 See BRIEF.md phase 22.

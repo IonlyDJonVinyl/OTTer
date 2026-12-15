@@ -3,6 +3,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include <atomic>
 #include "dsp/Dsp.h"
+#include "dsp/ExternalSidechain.h"
 #include "dsp/Fir.h"
 #include "dsp/Clipper.h"
 #include "dsp/OttModel.h"
@@ -11,6 +12,7 @@ namespace otter
 {
 namespace pid
 {
+    inline constexpr const char* externalSidechain = "externalSidechain";
     inline constexpr const char* depth    = "depth";
     inline constexpr const char* time     = "time";
     inline constexpr const char* upward   = "upward";
@@ -201,7 +203,8 @@ private:
     float auditionInputPower = 0, auditionOutputPower = 0, auditionCoefficient = 0;
     juce::SmoothedValue<float> auditionGain;
     void processAudio (juce::AudioBuffer<float>& buffer, bool hostBypassed);
-    void processChunk (juce::AudioBuffer<float>& buffer, int start, int num, bool hostBypassed);
+    void processChunk (juce::AudioBuffer<float>& buffer, int start, int num, bool hostBypassed,
+                       int mainChannels, const float* sideLeft, const float* sideRight);
     void getCrossoverFreqs (float& f1, float& f2) const;
     void prepareFirBank (int bank, float f1, float f2);
     void finishFirTransition() noexcept;
@@ -244,6 +247,9 @@ private:
     otter::SubProtect subProtect;
     bool subProtectActive = false;
     std::atomic<float>* pEngine;
+    std::atomic<float>* pExternalSidechain;
+    otter::ExternalSidechain externalSidechain;
+    bool sidechainPreparedThisChunk = false;
     std::atomic<float>* pMidTrim;
     std::atomic<float>* pSideTrim;
     juce::SmoothedValue<float> midTrimRamp, sideTrimRamp;

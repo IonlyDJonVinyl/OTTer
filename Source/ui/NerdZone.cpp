@@ -84,6 +84,8 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     clipRateAttachment = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (s, pid::clipRate, clipRate);
     addChildComponent (clipRate);
     page.addItem ("Detection", 6);
+    addToggle (6, 304, pid::externalSidechain, "EXTERNAL SIDECHAIN",
+               "Route a mono or stereo key track to the plug-in sidechain input. OTT Model only.");
     addValue (6, 250, pid::adaptiveRelease, "Adaptive Release", fmtPct,
               "OTT Model only. Let isolated hits recover faster and sustained input recover more slowly.");
     auto* scope = controls.add (new Label ({}, "OTT Model engine only"));

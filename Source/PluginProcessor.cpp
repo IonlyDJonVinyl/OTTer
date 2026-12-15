@@ -155,6 +155,8 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
     }
     layout.add (dB (pid::midTrim, "Mid Trim", -12.0f, 12.0f, 0.0f));
     layout.add (dB (pid::sideTrim, "Side Trim", -12.0f, 12.0f, 0.0f));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::externalSidechain, 3 },
+                    "External Sidechain", false));
     return layout;
 }
 
@@ -162,6 +164,7 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
 OTTerProcessor::OTTerProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", AudioChannelSet::stereo(), true)
+                          .withInput ("Sidechain", AudioChannelSet::stereo(), false)
                           .withOutput ("Output", AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "OTTer", createLayout())
 {
@@ -200,6 +203,7 @@ OTTerProcessor::OTTerProcessor()
     pSubAmount = apvts.getRawParameterValue (pid::subAmount);
     pSubFrequency = apvts.getRawParameterValue (pid::subFrequency);
     pEngine = apvts.getRawParameterValue (pid::engine);
+    pExternalSidechain = apvts.getRawParameterValue (pid::externalSidechain);
     pMidTrim = apvts.getRawParameterValue (pid::midTrim);
     pSideTrim = apvts.getRawParameterValue (pid::sideTrim);
     for (int b = 0; b < numBands; ++b)
@@ -247,7 +251,9 @@ bool OTTerProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     const auto out = layouts.getMainOutputChannelSet();
     if (out != AudioChannelSet::mono() && out != AudioChannelSet::stereo())
         return false;
-    return layouts.getMainInputChannelSet() == out;
+    const auto key = layouts.getChannelSet (true, 1);
+    return layouts.getMainInputChannelSet() == out
+        && (key.isDisabled() || key == AudioChannelSet::mono() || key == AudioChannelSet::stereo());
 }
 
 //==============================================================================
@@ -281,6 +287,9 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     const int maxDelay = (tapsForMode (linearHQ, sr) - 1) / 2 + 1;
     dryDelay.prepare (maxDelay);
     wetDelay.prepare (maxDelay);
+    externalSidechain.prepare (spec, maxDelay,
+                               getChannelCountOfBus (true, 1) != 0 && pExternalSidechain->load() > 0.5f
+                               && (int) pEngine->load() == ottModel);
     rawDelay.prepare (maxDelay + Clipper::latency);
     clipper.prepare();
     lastClipRate = -1;
@@ -458,6 +467,12 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
 
             float det, pk;
             s[b].coupling = msMode ? nullptr : stereoLinks + off;
+            if (sidechainPreparedThisChunk)
+            {
+                s[b].sideLeft = externalSidechain.getBand (b, 0, off);
+                s[b].sideRight = externalSidechain.getBand (b, 1, off);
+                s[b].sideBlend = externalSidechain.getBlend (off);
+            }
             modelBands[b].process (b, band[b][0] + off, band[b][1] + off, m, s[b], det, pk, &upMeter[b], &downMeter[b]);
             detDb[b] = jmax (detDb[b], det);
             outPk[b] = jmax (outPk[b], pk);
@@ -730,16 +745,21 @@ void OTTerProcessor::processBlockBypassed (AudioBuffer<float>& buffer, MidiBuffe
 void OTTerProcessor::processAudio (AudioBuffer<float>& buffer, bool hostBypassed)
 {
     ScopedNoDenormals noDenormals;
-    const int numIn = getTotalNumInputChannels(), numOut = getTotalNumOutputChannels();
-    for (int c = numIn; c < numOut; ++c)
-        buffer.clear (c, 0, buffer.getNumSamples());
+    // JUCE packs input buses in order. Aux channels are read-only and can sit
+    // directly after a mono main channel, even in a two-channel buffer.
+    const int mainChannels = jmin (getMainBusNumInputChannels(), buffer.getNumChannels());
+    const int sideChannels = jmin (getChannelCountOfBus (true, 1), buffer.getNumChannels() - mainChannels);
+    const float* sideLeft = sideChannels > 0 ? buffer.getReadPointer (mainChannels) : nullptr;
+    const float* sideRight = sideChannels > 1 ? buffer.getReadPointer (mainChannels + 1) : nullptr;
 
     const int total = buffer.getNumSamples();
     lastHostBlock.store (total, std::memory_order_relaxed);
     for (int start = 0; start < total;)
     {
         const int count = jmin (maxBlock, total - start);
-        processChunk (buffer, start, count, hostBypassed);
+        processChunk (buffer, start, count, hostBypassed, mainChannels,
+                      sideLeft != nullptr ? sideLeft + start : nullptr,
+                      sideRight != nullptr ? sideRight + start : nullptr);
         start += count;
         auditionClock.fetch_add (count, std::memory_order_relaxed);
     }
@@ -760,10 +780,10 @@ static void storeMax (std::atomic<float>& a, float v)
         a.store (v, std::memory_order_relaxed);
 }
 
-void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n, bool hostBypassed)
+void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n, bool hostBypassed,
+                                   int numCh, const float* sideLeft, const float* sideRight)
 {
     using namespace otter;
-    const int numCh = jmin (buffer.getNumChannels(), 2);
     if (numCh == 0) return;
 
     float* io[2] = { buffer.getWritePointer (0, start),
@@ -814,6 +834,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         const int D = mode == classic ? 0 : (tapsForMode (mode, sr) - 1) / 2;
         dryDelay.reset(); wetDelay.reset();
         dryDelay.setDelay (D); wetDelay.setDelay (D);
+        externalSidechain.reset (D);
         rawDelay.reset();
     }
 
@@ -938,6 +959,8 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
     const int engine = jlimit (0, 1, (int) pEngine->load());
     if (engine != lastEngine)
     {
+        if (lastEngine >= 0)
+            externalSidechain.clearSelection();
         lastEngine = engine;
         for (auto& c : comps) c.reset();
         for (auto& c : modelBands) c.reset();
@@ -960,6 +983,11 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
 
     if (engine == ottModel)
     {
+        float keyLow, keyHigh;
+        getCrossoverFreqs (keyLow, keyHigh);
+        sidechainPreparedThisChunk = externalSidechain.process (sideLeft, sideRight, n,
+                                                               pExternalSidechain->load() > 0.5f,
+                                                               msMode, keyLow, keyHigh);
         float det[numBands], pk[numBands], up[numBands], down[numBands];
         processModelBands (band, n, msMode, stereoLinks, det, pk, up, down);
         for (int b = 0; b < numBands; ++b)

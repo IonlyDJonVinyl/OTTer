@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added an optional mono or stereo detector sidechain to the OTT Model. The host aux bus defaults disabled, and unconnected or disabled buses preserve the internal detector.
 - Added live host and signal diagnostics to the Nerd Zone Lab.
 - Added Classic, Clean, Punchy and Absolutely Cooked dynamics starting points plus three factory presets. Characters preserve crossover, Mix and output routing.
 - Added persistent A/B settings, copy, parameter Undo/Redo and optional RMS matching. Comparison and preset changes ramp through aligned dry audio. Stop playback for changes that affect latency.

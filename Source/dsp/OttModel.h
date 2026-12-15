@@ -109,6 +109,9 @@ struct Band
         bool linked = true;              // stereo: one envelope on (L^2 + R^2) / 2
         ModelDetection::Mode detectorMode = ModelDetection::model;
         float adaptiveAmount = 0.0f;
+        const float* sideLeft = nullptr;
+        const float* sideRight = nullptr;
+        const float* sideBlend = nullptr;
     };
 
     void prepareDetection (double sampleRate) { detection.prepare (sampleRate); }
@@ -158,7 +161,14 @@ struct Band
             const bool linked = link >= 1.0f;
             if (s.protection != nullptr) s.protection->advance();
             if (s.subProtect != nullptr) s.subProtect->advance();
-            const float powerL = L[i] * L[i], powerR = R[i] * R[i];
+            float powerL = L[i] * L[i], powerR = R[i] * R[i];
+            if (s.sideBlend != nullptr && s.sideBlend[i] > 0.0f)
+            {
+                const float key = s.sideBlend[i];
+                const float l = s.sideLeft[i], r = s.sideRight[i];
+                powerL = (1.0f - key) * powerL + key * (l * l);
+                powerR = (1.0f - key) * powerR + key * (r * r);
+            }
             const float commonPower = 0.5f * (powerL + powerR);
             if (enhancedDetection)
             {

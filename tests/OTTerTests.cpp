@@ -1464,6 +1464,99 @@ static void advancedDynamicsChecks()
     }
 }
 
+static void externalSidechainChecks()
+{
+    constexpr int n = 24000;
+    constexpr double rate = 48000.0;
+    constexpr int block = 137;
+    enum Key { disabledKey, quietKey, midKey, lowKey, lateKey, sideOnly };
+
+    struct Result { AudioBuffer<float> main; int delay; bool layoutAndReadOnly; };
+    auto render = [=] (int mode, bool mono, int keyChannels, bool enabled, Key key, bool bypass = false)
+    {
+        OTTerProcessor p;
+        auto layout = p.getBusesLayout();
+        const auto main = mono ? AudioChannelSet::mono() : AudioChannelSet::stereo();
+        layout.inputBuses.set (0, main);
+        layout.outputBuses.set (0, main);
+        layout.inputBuses.set (1, keyChannels == 2 ? AudioChannelSet::stereo()
+                                                : keyChannels == 1 ? AudioChannelSet::mono() : AudioChannelSet::disabled());
+        bool valid = p.setBusesLayout (layout);
+        setP (p, pid::mode, (float) mode);
+        setP (p, pid::externalSidechain, enabled ? 1.0f : 0.0f);
+        setP (p, pid::upward, 0.0f);
+        setP (p, bandId (1, pid::solo), 1.0f);
+        if (bypass) setP (p, pid::clipRate, 2.0f);
+        p.prepareToPlay (rate, block);
+
+        const int channels = main.size();
+        const auto carrier = sine (n, rate, 470.0, key == sideOnly ? 0.0f : 0.085f);
+        const auto aux = sine (n, rate, key == lowKey ? 22.0 : 470.0,
+                               key == disabledKey || key == quietKey ? 0.0f : 0.8f);
+        AudioBuffer<float> io (channels + keyChannels, n);
+        for (int c = 0; c < channels; ++c) io.copyFrom (c, 0, carrier, c, 0, n);
+        for (int c = 0; c < keyChannels; ++c)
+        {
+            io.copyFrom (channels + c, 0, aux, c, 0, n);
+            if (key == lateKey) io.clear (channels + c, 0, n / 2);
+        }
+        MidiBuffer midi;
+        for (int i = 0; i < n; i += block)
+        {
+            AudioBuffer<float> view (io.getArrayOfWritePointers(), io.getNumChannels(), i, jmin (block, n - i));
+            if (bypass) p.processBlockBypassed (view, midi);
+            else p.processBlock (view, midi);
+        }
+
+        for (int c = 0; c < keyChannels; ++c)
+            for (int i = 0; i < n; ++i)
+                valid &= io.getSample (channels + c, i) == (key == lateKey && i < n / 2 ? 0.0f : aux.getSample (c, i));
+        if (bypass)
+            for (int c = 0; c < channels; ++c)
+                for (int i = p.getLatencySamples(); i < n; ++i)
+                    valid &= io.getSample (c, i) == carrier.getSample (c, i - p.getLatencySamples());
+
+        Result result { AudioBuffer<float> (channels, n), p.getLatencySamples(), valid };
+        for (int c = 0; c < channels; ++c) result.main.copyFrom (c, 0, io, c, 0, n);
+        return result;
+    };
+
+    for (bool mono : { false, true })
+    {
+        const auto baseline = render (classic, mono, 0, false, disabledKey);
+        const auto missing = render (classic, mono, 0, true, disabledKey);
+        const auto switchedOff = render (classic, mono, mono ? 1 : 2, false, midKey);
+        const auto keyed = render (classic, mono, mono ? 1 : 2, true, midKey);
+        const auto low = render (classic, mono, mono ? 1 : 2, true, lowKey);
+        const auto auxAlone = render (classic, mono, mono ? 1 : 2, true, sideOnly);
+        const float down = rmsDb (low.main, n / 2, n / 2) - rmsDb (keyed.main, n / 2, n / 2);
+        check (baseline.layoutAndReadOnly && missing.layoutAndReadOnly && switchedOff.layoutAndReadOnly
+                   && keyed.layoutAndReadOnly && low.layoutAndReadOnly && auxAlone.layoutAndReadOnly
+                   && bitwiseEqual (baseline.main, missing.main) && bitwiseEqual (baseline.main, switchedOff.main)
+                   && down > 10.0f && auxAlone.main.getMagnitude (0, n) == 0.0f,
+               "external sidechain changes only the selected detector",
+               String (mono ? "mono" : "stereo") + ", MID-frequency key reduces " + String (down, 2)
+                   + " dB versus LOW-frequency key, aux input untouched");
+    }
+
+    for (int mode : { classic, linearLite, linearHQ })
+    {
+        const auto quiet = render (mode, true, 2, true, quietKey);
+        const auto late = render (mode, true, 2, true, lateKey);
+        const auto bypass = render (mode, true, 2, true, midKey, true);
+        int first = n / 2;
+        while (first < n && std::abs (quiet.main.getSample (0, first) - late.main.getSample (0, first)) < 1.0e-6f)
+            ++first;
+        const int expected = mode == classic ? 0 : (tapsForMode (mode, rate) - 1) / 2;
+        check (quiet.layoutAndReadOnly && late.layoutAndReadOnly && bypass.layoutAndReadOnly
+                   && late.delay == expected && bypass.delay == expected + Clipper::latency
+                   && first >= n / 2 + expected && first < n / 2 + expected + 256,
+               "key delay follows the main FIR delay and host bypass still returns the main input",
+               String (mode) + ", expected delay " + String (expected) + ", detected gain onset "
+                   + String (first - n / 2) + " samples");
+    }
+}
+
 static void peakReadoutChecks()
 {
     OTTerProcessor p;
@@ -2509,6 +2602,7 @@ int main (int argc, char** argv)
     parameterOrderChecks();
     subProtectChecks();
     modelDetectionChecks();
+    externalSidechainChecks();
     bandBranchesChecks();
     bandControlsChecks();
     stereoLinkChecks();
