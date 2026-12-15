@@ -140,6 +140,8 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
     }
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::clipRate, 3 },
                     "Clip Oversampling", StringArray { "1x", "2x", "4x", "8x" }, 0));
+    layout.add (pct (pid::subAmount, "Sub Protect", 0.0f));
+    layout.add (skewed (pid::subFrequency, "Sub Protect Frequency", 20.0f, 100.0f, 55.0f, 55.0f, "Hz"));
     return layout;
 }
 
@@ -181,6 +183,8 @@ OTTerProcessor::OTTerProcessor()
     pLegacydelta = apvts.getRawParameterValue (pid::legacydelta);
     pStereolink = apvts.getRawParameterValue (pid::stereolink);
     pClipRate = apvts.getRawParameterValue (pid::clipRate);
+    pSubAmount = apvts.getRawParameterValue (pid::subAmount);
+    pSubFrequency = apvts.getRawParameterValue (pid::subFrequency);
     pEngine = apvts.getRawParameterValue (pid::engine);
 
     for (int b = 0; b < numBands; ++b)
@@ -271,6 +275,7 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (auto& b : bandBuf) b.setSize (2, maxBlock);
     for (auto& v : protection) v.prepare (sr);
     updateProtection (true);
+    subProtect.prepare (sr, pSubAmount->load() * 0.01f, pSubFrequency->load());
     for (auto& c : comps) c.reset();
     for (auto& c : modelBands) c.reset();
     for (auto& m : modelSm)
@@ -376,6 +381,7 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
         const double att = jmax (1.0e-5, p.attack->load() * 0.001);
         const double rel = jmax (1.0e-4, p.release->load() * 0.001 * om::releaseFactor (b, tp));
         s[b].protection = &protection[b];
+        s[b].subProtect = b == 0 && subProtectActive ? &subProtect : nullptr;
         s[b].ca = om::coef (att, sr);
         s[b].cr = om::coef (rel, sr);
         s[b].linked = ! msMode;
@@ -667,6 +673,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
 
     if (modeChanged)
     {
+        subProtect.reset();
         lastMode = mode;
         if (mode != classic)
         {
@@ -792,6 +799,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
 
     // --- band compression --------------------------------------------------
     updateProtection (false);
+    subProtectActive = subProtect.beginBlock (pSubAmount->load() * 0.01f, pSubFrequency->load());
     const int engine = jlimit (0, 1, (int) pEngine->load());
     if (engine != lastEngine)
     {
@@ -837,6 +845,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
             auto& bp = bandP[b];
             BandComp::Settings s;
             s.protection = &protection[b];
+            s.subProtect = b == 0 && subProtectActive ? &subProtect : nullptr;
             s.thrDown = bp.thrDown->load();
             s.thrUp   = jmin (bp.thrUp->load(), s.thrDown);
             s.down    = bp.downAmt->load() * 0.01f * globalDown;

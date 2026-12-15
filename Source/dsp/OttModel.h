@@ -1,5 +1,6 @@
 #pragma once
 #include "Protection.h"
+#include "SubProtect.h"
 #include <algorithm>
 #include <cmath>
 
@@ -88,6 +89,13 @@ struct Band
     struct Settings
     {
         Protection* protection = nullptr;
+        SubProtect* subProtect = nullptr;
+
+        float applyGain (int channel, float input, float appliedGain) const noexcept
+        {
+            return subProtect != nullptr ? subProtect->process (channel, input, appliedGain, gain)
+                                         : input * appliedGain;
+        }
         float tu = -46.0f, td = -39.0f;  // absolute knee thresholds, dB (mean square)
         float ups = 1.0f;                // depth * upward strength (0 = branch off)
         float dns = 1.0f;                // min(1, downShape(depth) * downStrength) (0 = off)
@@ -133,6 +141,7 @@ struct Band
             const float link = s.linked ? (s.coupling != nullptr ? s.coupling[i] : 1.0f) : 0.0f;
             const bool linked = link >= 1.0f;
             if (s.protection != nullptr) s.protection->advance();
+            if (s.subProtect != nullptr) s.subProtect->advance();
             const float powerL = L[i] * L[i], powerR = R[i] * R[i];
             const float commonPower = 0.5f * (powerL + powerR);
             linkedEnv = follow (linkedEnv, commonPower, s);
@@ -156,16 +165,18 @@ struct Band
             {
                 const float g = dbToGain (gainDb (k, linkedEnv, s, lvl, upMeter, downMeter, commonPower, 2)) * s.gain;
                 det = std::max (det, lvl);
-                L[i] *= g;
-                R[i] *= g;
+                L[i] = s.applyGain (0, L[i], g);
+                R[i] = s.applyGain (1, R[i], g);
             }
             else
             {
                 const float detectorL = (1.0f - link) * env[0] + link * linkedEnv;
                 const float detectorR = (1.0f - link) * env[1] + link * linkedEnv;
-                L[i] *= dbToGain (gainDb (k, detectorL, s, lvl, upMeter, downMeter, (1.0f - link) * powerL + link * commonPower, 0, link)) * s.gain;
+                const float gainL = dbToGain (gainDb (k, detectorL, s, lvl, upMeter, downMeter, (1.0f - link) * powerL + link * commonPower, 0, link)) * s.gain;
+                L[i] = s.applyGain (0, L[i], gainL);
                 det = std::max (det, lvl);
-                R[i] *= dbToGain (gainDb (k, detectorR, s, lvl, upMeter, downMeter, (1.0f - link) * powerR + link * commonPower, 1, link)) * s.gain;
+                const float gainR = dbToGain (gainDb (k, detectorR, s, lvl, upMeter, downMeter, (1.0f - link) * powerR + link * commonPower, 1, link)) * s.gain;
+                R[i] = s.applyGain (1, R[i], gainR);
                 det = std::max (det, lvl);
             }
             pk = std::max (pk, std::max (std::abs (L[i]), std::abs (R[i])));

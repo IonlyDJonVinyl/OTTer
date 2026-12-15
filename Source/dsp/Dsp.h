@@ -1,5 +1,6 @@
 #pragma once
 #include "Protection.h"
+#include "SubProtect.h"
 #include <vector>
 #include <cmath>
 #include <algorithm>
@@ -91,6 +92,13 @@ struct BandComp
     struct Settings
     {
         Protection* protection = nullptr;
+        SubProtect* subProtect = nullptr;
+
+        float applyGain (int channel, float input, float appliedGain) const noexcept
+        {
+            return subProtect != nullptr ? subProtect->process (channel, input, appliedGain, gain)
+                                         : input * appliedGain;
+        }
         float thrDown = -30.0f, thrUp = -40.0f; // dB
         float down = 1.0f, up = 1.0f;           // 0..1 amounts
         float attCoef = 0.0f, relCoef = 0.0f;   // one-pole coefficients
@@ -154,6 +162,7 @@ struct BandComp
             const float aL = std::abs (L[i]), aR = std::abs (R[i]);
 
             if (s.protection != nullptr) s.protection->advance();
+            if (s.subProtect != nullptr) s.subProtect->advance();
             const float commonPower = std::max (aL, aR) * std::max (aL, aR);
             linkedEnv = follow (linkedEnv, std::max (aL, aR), s);
             env[0] = follow (env[0], aL, s);
@@ -186,8 +195,8 @@ struct BandComp
                 }
             }
             const float multiplier = outputGain (gainL, s);
-            L[i] *= multiplier;
-            R[i] *= linked ? multiplier : outputGain (gainR, s);
+            L[i] = s.applyGain (0, L[i], multiplier);
+            R[i] = s.applyGain (1, R[i], linked ? multiplier : outputGain (gainR, s));
             // Legacy smooths a single net gain; its two branches cannot be separated afterwards.
             const float lo = s.dynamic * std::min (gainL, gainR);
             const float hi = s.dynamic * std::max (gainL, gainR);

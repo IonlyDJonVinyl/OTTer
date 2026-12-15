@@ -6,8 +6,8 @@
 #include <array>
 #include <complex>
 #include <chrono>
-#include <limits>
 #include <cstring>
+#include <limits>
 #include <numeric>
 
 using namespace juce;
@@ -1010,6 +1010,190 @@ static void parameterOrderChecks()
         ordered = ordered && p.apvts.getParameter (ids[i]) != nullptr
                           && p.apvts.getParameter (ids[i])->getParameterIndex() == i;
     check (ordered, "v2 parameter IDs and indices preserved", String (ids.size()) + " original controls");
+
+    ids.addArray ({ "guard", "limitUp", "maxUp", "noiseFloor", "noiseRange", "punch",
+                    "onset", "recovery", "mix", "phasematch", "autofreeze", "automode",
+                    "bypass", "legacydelta", "stereolink" });
+    for (const auto* band : { "low", "mid", "high" })
+        for (const auto* suffix : { "banddepth", "dynbypass", "upbypass", "downbypass", "mute" })
+            ids.add (String (band) + "_" + suffix);
+    ids.add ("clipRate");
+    const int priorParameterCount = ids.size();
+    ids.add ("subamount");
+    ids.add ("subfrequency");
+    for (int i = 0; i < ids.size(); ++i)
+    {
+        const auto* param = p.apvts.getParameter (ids[i]);
+        ordered = ordered && param != nullptr && param->getParameterIndex() == i;
+    }
+    check (ordered && priorParameterCount == 69, "Sub Protect is appended after the existing parameter IDs",
+           String (priorParameterCount) + " original controls");
+}
+
+static bool bitwiseEqual (const AudioBuffer<float>& a, const AudioBuffer<float>& b, int start = 0)
+{
+    if (a.getNumChannels() != b.getNumChannels() || a.getNumSamples() != b.getNumSamples())
+        return false;
+    for (int c = 0; c < a.getNumChannels(); ++c)
+        if (std::memcmp (a.getReadPointer (c, start), b.getReadPointer (c, start),
+                         (size_t) (a.getNumSamples() - start) * sizeof (float)) != 0)
+            return false;
+    return true;
+}
+
+static void subProtectChecks()
+{
+    constexpr double rate = 48000.0;
+    constexpr int block = 137;
+    constexpr int length = 12000;
+
+    {
+        OTTerProcessor p;
+        const auto value = [&p] (const char* id) { return p.apvts.getRawParameterValue (id)->load(); };
+        const bool initialDefaults = value (pid::subAmount) == 0.0f
+                                  && std::abs (value (pid::subFrequency) - 55.0f) < 0.01f;
+        setP (p, pid::subAmount, 68.0f);
+        setP (p, pid::subFrequency, 82.0f);
+        MemoryBlock saved;
+        p.getStateInformation (saved);
+
+        auto priorState = p.apvts.copyState();
+        priorState.setProperty ("stateVersion", 3, nullptr);
+        for (const auto* id : { pid::subAmount, pid::subFrequency })
+            priorState.removeChild (priorState.getChildWithProperty ("id", id), nullptr);
+        MemoryBlock prior;
+        AudioProcessor::copyXmlToBinary (*priorState.createXml(), prior);
+        p.setStateInformation (prior.getData(), (int) prior.getSize());
+        const bool oldDefaults = value (pid::subAmount) == 0.0f
+                              && std::abs (value (pid::subFrequency) - 55.0f) < 0.01f;
+        p.setStateInformation (saved.getData(), (int) saved.getSize());
+        const bool recalled = std::abs (value (pid::subAmount) - 68.0f) < 0.01f
+                           && std::abs (value (pid::subFrequency) - 82.0f) < 0.01f;
+        check (initialDefaults && oldDefaults && recalled, "Sub Protect project recall",
+               "default off, v3 omission resets values, enabled values persist");
+    }
+
+    const auto stereoNoise = noise (length, 0.07f, 5509);
+    for (int mode : { (int) classic, (int) linearLite, (int) linearHQ })
+    {
+        bool disabledExact = true;
+        bool neutralExact = true;
+        bool activeChangesSample = true;
+        bool linkedStereo = true;
+        bool finiteRamp = true;
+        float maxImageError = 0.0f, maxOffImageError = 0.0f;
+        for (int engine : { (int) ottModel, (int) legacyV1 })
+        {
+            auto configure = [mode, engine] (OTTerProcessor& p, float amount, float frequency)
+            {
+                setP (p, pid::mode, (float) mode);
+                setP (p, pid::engine, (float) engine);
+                setP (p, pid::xlow, 150.0f);
+                setP (p, pid::subAmount, amount);
+                setP (p, pid::subFrequency, frequency);
+            };
+            {
+                OTTerProcessor atMin, atMax;
+                configure (atMin, 0.0f, 20.0f);
+                configure (atMax, 0.0f, 100.0f);
+                atMin.prepareToPlay (rate, block);
+                atMax.prepareToPlay (rate, block);
+                disabledExact &= bitwiseEqual (run (atMin, stereoNoise, block), run (atMax, stereoNoise, block));
+            }
+            {
+                OTTerProcessor off, on;
+                configure (off, 0.0f, 55.0f);
+                configure (on, 100.0f, 55.0f);
+                for (auto* p : { &off, &on })
+                {
+                    neutral (*p);
+                    if (engine == legacyV1)
+                        setP (*p, pid::depth, 100.0f); // Legacy Depth blends dry and wet.
+                    setP (*p, bandId (0, pid::gain), -7.0f);
+                    p->prepareToPlay (rate, block);
+                }
+                neutralExact &= bitwiseEqual (run (off, stereoNoise, block), run (on, stereoNoise, block));
+            }
+            {
+                OTTerProcessor off, on;
+                configure (off, 0.0f, 55.0f);
+                configure (on, 100.0f, 55.0f);
+                for (auto* p : { &off, &on })
+                {
+                    setP (*p, pid::stereolink, 100.0f);
+                    p->prepareToPlay (rate, block);
+                }
+                auto input = sine (length, rate, 36.0, 0.11f);
+                input.applyGain (1, 0, length, -0.5f);
+                auto protectedOut = run (on, input, block);
+                const auto unprotectedOut = run (off, input, block);
+                float effect = 0.0f;
+                float imageError = 0.0f, offImageError = 0.0f;
+                for (int i = length / 2; i < length; ++i)
+                {
+                    const float left = protectedOut.getSample (0, i);
+                    effect = jmax (effect, std::abs (left - unprotectedOut.getSample (0, i)));
+                    imageError = jmax (imageError, std::abs (left * 0.5f + protectedOut.getSample (1, i)));
+                    offImageError = jmax (offImageError, std::abs (unprotectedOut.getSample (0, i) * 0.5f
+                                                                   + unprotectedOut.getSample (1, i)));
+                }
+                activeChangesSample &= effect > 0.001f;
+                maxImageError = jmax (maxImageError, imageError);
+                maxOffImageError = jmax (maxOffImageError, offImageError);
+                // The stereo-packed FIR has a small preexisting floating-point residual.
+                linkedStereo &= imageError < 2.0e-5f && imageError <= offImageError + 2.0e-6f;
+
+                // Sweep both directions at buffer boundaries with a running filter.
+                AudioBuffer<float> buffer (stereoNoise);
+                MidiBuffer midi;
+                for (int offset = 0; offset < length; offset += block)
+                {
+                    const float sweep = (float) (offset % (block * 20)) / (float) (block * 20);
+                    setP (on, pid::subFrequency, 20.0f + 80.0f * sweep);
+                    setP (on, pid::subAmount, 100.0f * (1.0f - sweep));
+                    const int count = jmin (block, length - offset);
+                    AudioBuffer<float> view (buffer.getArrayOfWritePointers(), 2, offset, count);
+                    on.processBlock (view, midi);
+                    for (int ch = 0; ch < 2; ++ch)
+                        for (int i = 0; i < count; ++i)
+                            finiteRamp &= std::isfinite (view.getSample (ch, i));
+                }
+            }
+        }
+        check (disabledExact && neutralExact && activeChangesSample, "Sub Protect preserves disabled and neutral paths",
+               "mode " + String (mode) + ", both engines, active dynamics changes the sub");
+        check (linkedStereo && finiteRamp, "Sub Protect preserves linked stereo with automated controls",
+               "mode " + String (mode) + ", max residual " + String (maxImageError, 9)
+                       + " vs unprotected " + String (maxOffImageError, 9));
+
+        bool aligned = true;
+        for (int route = 0; route < 3; ++route)
+        {
+            OTTerProcessor p;
+            setP (p, pid::mode, (float) mode);
+            setP (p, pid::subAmount, 100.0f);
+            if (route == 0) setP (p, pid::mix, 0.0f);
+            if (route == 1) setP (p, pid::bypass, 1.0f);
+            if (route == 2) setP (p, pid::clipRate, 2.0f);  // Host bypass also aligns with 4x delay.
+            p.prepareToPlay (rate, block);
+            const int expectedDelay = (mode == classic ? 0 : (tapsForMode (mode, rate) - 1) / 2)
+                                    + (route == 2 ? Clipper::latency : 0);
+            aligned &= p.getLatencySamples() == expectedDelay;
+            AudioBuffer<float> output (stereoNoise);
+            MidiBuffer midi;
+            for (int offset = 0; offset < length; offset += block)
+            {
+                AudioBuffer<float> view (output.getArrayOfWritePointers(), 2, offset, jmin (block, length - offset));
+                if (route == 2) p.processBlockBypassed (view, midi);
+                else p.processBlock (view, midi);
+            }
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = expectedDelay; i < length; ++i)
+                    aligned &= output.getSample (ch, i) == stereoNoise.getSample (ch, i - expectedDelay);
+        }
+        check (aligned, "Sub Protect preserves alignment of Original Dry and both bypass paths",
+               "mode " + String (mode) + " including host bypass with clip oversampling");
+    }
 }
 
 static void peakReadoutChecks()
@@ -1616,9 +1800,14 @@ static int runBenchmark()
     return 0;
 }
 
+#include "SubProtectReport.h"
+
 int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI init;
+    if (argc >= 2 && String (argv[1]) == "--sub-report")
+        return subProtectReport (argc > 2 ? String (argv[2]) : String());
+
     if (argc == 2 && String (argv[1]) == "--bench")
         return runBenchmark();
 
@@ -1919,6 +2108,7 @@ int main (int argc, char** argv)
     thresholdAutomationChecks();
     peakReadoutChecks();
     parameterOrderChecks();
+    subProtectChecks();
     bandBranchesChecks();
     bandControlsChecks();
     stereoLinkChecks();
@@ -1932,6 +2122,7 @@ int main (int argc, char** argv)
     firChecks();
     meterChecks();
     benchmarkStatisticsCheck();
+    checkSubIsolation();
 
     std::cout << (failures == 0 ? "ALL PASSED" : String (failures) + " FAILED") << std::endl;
     return failures == 0 ? 0 : 1;

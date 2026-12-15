@@ -46,9 +46,13 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     addValue (2, 286, pid::noiseRange, "Transition", fmtDb, "Range above the floor for a smooth return to full upward gain.");
     addToggle (2, 334, pid::limitUp, "LIMIT UPWARD GAIN", "Cap upward gain independently of Noise Guard.");
     addValue (2, 370, pid::maxUp, "Maximum lift", fmtDb, "Limit the upward branch before makeup.");
-    addValue (2, 428, pid::punch, "Punch Protect", fmtPct, "Relax downward reduction by up to 6 dB on attacks. Zero disables protection.");
-    addValue (2, 464, pid::onset, "Onset threshold", fmtDb, "Fast versus slow power difference. Lower detects more transients.");
-    addValue (2, 500, pid::recovery, "Recovery", fmtMs, "How quickly the detector restores normal compression.");
+    addValue (2, 416, pid::punch, "Punch Protect", fmtPct, "Relax downward reduction by up to 6 dB on attacks. Zero disables protection.");
+    addValue (2, 452, pid::onset, "Onset threshold", fmtDb, "Fast versus slow power difference. Lower detects more transients.");
+    addValue (2, 488, pid::recovery, "Recovery", fmtMs, "How quickly the detector restores normal compression.");
+    addValue (2, 526, pid::subAmount, "Sub Protect", fmtPct,
+              "Ease compression and makeup at the bottom of LOW. Sub restoration is limited to 9 dB. Band trim still applies.");
+    addValue (2, 562, pid::subFrequency, "Sub frequency", fmtHz,
+              "Set the frequency of the gradual transition. Sub Protect acts only on the LOW band.");
     page.addItem ("Routing & gain", 3);
     addValue (3, 212, pid::mix, "Mix", fmtPct, "Blend original and processed audio after output gain and clipping.");
     addToggle (3, 250, pid::phasematch, "PHASE-MATCHED DRY", "Use the Classic allpass phase on dry audio. Off keeps the original waveform.");

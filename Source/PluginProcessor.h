@@ -46,6 +46,8 @@ namespace pid
     inline constexpr const char* upBypass = "upbypass";
     inline constexpr const char* downBypass = "downbypass";
     inline constexpr const char* mute = "mute";
+    inline constexpr const char* subAmount = "subamount";
+    inline constexpr const char* subFrequency = "subfrequency";
     inline constexpr const char* clipRate = "clipRate";
     // per band suffixes
     inline constexpr const char* thrDown = "thrdown";
@@ -181,6 +183,10 @@ private:
     std::atomic<float>* pLegacydelta;
     std::atomic<float>* pStereolink;
     std::atomic<float>* pClipRate;
+    std::atomic<float>* pSubAmount;
+    std::atomic<float>* pSubFrequency;
+    otter::SubProtect subProtect;
+    bool subProtectActive = false;
     std::atomic<float>* pEngine;
 
     // The control thread builds a free bank. The audio thread owns active and retiring banks.

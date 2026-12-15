@@ -80,4 +80,5 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 ### Phase 21 follow-up
 - [x] **Whole-processor benchmark.** [Measured](PERFORMANCE_BENCHMARKS.md) at 48 and 96 kHz, three block sizes, all crossover modes, live FIR handoff and all clip rates. Heap tracing and multi-instance profiling remain open.
 ### P2 / P3
+- [x] **Sub Protect.** An optional complementary correction inside LOW, with Amount and frequency in Protection. [Measured and tested](measurements/sub-protect.md).
 See BRIEF.md phase 22.
