@@ -77,5 +77,7 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
   - Dynamics bypass retains trim and removes dynamics and model makeup. Branch bypass keeps makeup. Mute wins over solo. Tested both engines with individual branches, solo, mute and neutral dynamics.
 ### Phase 13 follow-up
 - [x] **Clip oversampling.** See [measurements](measurements/clip-oversampling.md) for aliasing, timing, delay and limits. Select 1x, 2x, 4x or 8x in Routing & gain. Only the clipper oversamples.
+### Phase 21 follow-up
+- [x] **Whole-processor benchmark.** [Measured](PERFORMANCE_BENCHMARKS.md) at 48 and 96 kHz, three block sizes, all crossover modes, live FIR handoff and all clip rates. Heap tracing and multi-instance profiling remain open.
 ### P2 / P3
 See BRIEF.md phase 22.

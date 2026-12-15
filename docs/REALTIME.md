@@ -8,7 +8,7 @@ The FIR crossover now uses an allocation-free partitioned engine during processi
 
 Host latency notifications stay outside `processBlock`. Crossover mode switches still reset histories and may be audible because the modes have different latency. Live FIR cutoff changes depend on the message timer, so offline renders with no message dispatch use the prepared crossover settings.
 
-The headless checks cover malformed samples, oversized blocks, mono and stereo, and successive FIR updates. These checks exercise audio output and bank reuse. They do not measure callback timing or instrument heap use.
+The headless checks cover malformed samples, oversized blocks, mono and stereo, and successive FIR updates. These checks exercise audio output and bank reuse. Heap use is not instrumented. The optional [benchmark](PERFORMANCE_BENCHMARKS.md) measures callback and control-thread timing separately.
 
 ## Auto Gain
 

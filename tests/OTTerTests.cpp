@@ -7,6 +7,8 @@
 #include <complex>
 #include <chrono>
 #include <limits>
+#include <cstring>
+#include <numeric>
 
 using namespace juce;
 using namespace otter;
@@ -1397,9 +1399,229 @@ static void crossoverChecks()
     }
 }
 
+// The host-side harness times processBlock. Preparation, input copying, timing
+// analysis and output take place outside the measured interval.
+struct CallbackStats
+{
+    double mean = 0.0, p95 = 0.0, p99 = 0.0, maximum = 0.0;
+    int overBudget = 0;
+};
+
+static CallbackStats callbackStats (std::vector<double>& elapsed, double budget)
+{
+    jassert (! elapsed.empty());
+    std::sort (elapsed.begin(), elapsed.end());
+    const auto count = elapsed.size();
+    auto nearestRank = [&] (double percentile)
+    {
+        return elapsed[(size_t) std::ceil (percentile * (double) count) - 1];
+    };
+
+    return { std::accumulate (elapsed.begin(), elapsed.end(), 0.0) / (double) count,
+             nearestRank (0.95), nearestRank (0.99), elapsed.back(),
+             (int) (elapsed.end() - std::upper_bound (elapsed.begin(), elapsed.end(), budget)) };
+}
+
+static void benchmarkStatisticsCheck()
+{
+    std::vector<double> samples (100);
+    std::iota (samples.begin(), samples.end(), 1.0);
+    std::reverse (samples.begin(), samples.end());
+    const auto result = callbackStats (samples, 95.0);
+    check (result.mean == 50.5 && result.p95 == 95.0 && result.p99 == 99.0
+           && result.maximum == 100.0 && result.overBudget == 5,
+           "benchmark statistics use nearest rank and a strict deadline", "synthetic callback timings");
+}
+
+static String benchmarkCompiler()
+{
+#if defined (__clang__)
+    return String ("Clang ") + __clang_version__;
+#elif defined (_MSC_FULL_VER)
+    return String ("MSVC ") + String (_MSC_FULL_VER);
+#elif defined (__GNUC__)
+    return String ("GCC ") + __VERSION__;
+#else
+    return "unknown";
+#endif
+}
+
+static int runBenchmark()
+{
+    using Clock = std::chrono::steady_clock;
+    using Microseconds = std::chrono::duration<double, std::micro>;
+
+    auto statsObject = [] (std::vector<double>& times, double budget)
+    {
+        const auto stats = callbackStats (times, budget);
+        var row (new DynamicObject());
+        auto& object = *row.getDynamicObject();
+        object.setProperty ("callbacks", (int) times.size());
+        object.setProperty ("mean_us", stats.mean);
+        object.setProperty ("p95_us", stats.p95);
+        object.setProperty ("p99_us", stats.p99);
+        object.setProperty ("max_us", stats.maximum);
+        if (std::isfinite (budget))
+        {
+            object.setProperty ("budget_us", budget);
+            object.setProperty ("over_budget", stats.overBudget);
+        }
+        return row;
+    };
+
+    Array<var> results;
+    constexpr int transitionRepeats = 12;
+    auto measure = [&] (int rate, int block, int mode, const char* scenario, int clipFactor = 0)
+    {
+        OTTerProcessor p;
+        setP (p, pid::mode, (float) mode);
+        if (clipFactor > 0)
+        {
+            setP (p, pid::clip, 1.0f);
+            setP (p, pid::clipRate, (float) clipFactor - 1.0f);
+            setP (p, pid::outGain, 18.0f);
+        }
+        p.prepareToPlay ((double) rate, block);
+
+        // One second of deterministic stereo material, rounded to full blocks.
+        // Steady-state capture spans at least one traversal of the sample loop.
+        const bool quiet = std::strcmp (scenario, "silence") == 0;
+        const bool live = std::strcmp (scenario, "fir_transition") == 0;
+        const int inputBlocks = (rate + block - 1) / block;
+        const int transitionFrames = mode == classic ? 0
+            : tapsForMode (mode, (double) rate) - 1 + (int) std::floor (rate * 0.05);
+        const int transitionBlocks = live ? (transitionFrames + block - 1) / block : 0;
+        const int repetitions = live ? transitionRepeats : 1;
+        const int captureBlocks = live ? transitionBlocks : jmax (512, inputBlocks);
+        AudioBuffer<float> input (2, inputBlocks * block);
+        AudioBuffer<float> buffer (2, block);
+        MidiBuffer midi;
+        std::vector<double> callbackTimes ((size_t) repetitions * (size_t) captureBlocks);
+        std::vector<double> rebuildTimes ((size_t) (live ? repetitions : 0));
+        input.clear();
+        if (! quiet)
+        {
+            Random random (771901);
+            for (int i = 0; i < input.getNumSamples(); ++i)
+            {
+                const double t = (double) i / rate;
+                const double beat = t - std::floor (t * 4.0) * 0.25;
+                const auto kick = 0.32 * std::sin (2.0 * kPi * (55.0 * beat + 1.4 * (1.0 - std::exp (-72.0 * beat))))
+                                * std::exp (-beat * 25.0);
+                for (int channel = 0; channel < 2; ++channel)
+                {
+                    const double stereo = channel == 0 ? 1.0 : 0.82;
+                    const double mid = 0.09 * std::sin (2.0 * kPi * 432.0 * t + channel * 0.36);
+                    const double high = (0.045 + 0.02 * std::cos (2.0 * kPi * 8.0 * t))
+                                      * (2.0 * random.nextFloat() - 1.0);
+                    input.setSample (channel, i, (float) (stereo * kick + mid + high));
+                }
+            }
+        }
+
+        int inputBlock = 0;
+        auto fillBlock = [&]
+        {
+            for (int ch = 0; ch < 2; ++ch)
+                buffer.copyFrom (ch, 0, input, ch, inputBlock * block, block);
+            if (++inputBlock == inputBlocks) inputBlock = 0;
+        };
+
+        // Prime FIR histories and envelopes, preserving the actual callback size.
+        for (int i = 0; i < inputBlocks; ++i)
+        {
+            fillBlock();
+            p.processBlock (buffer, midi);
+        }
+
+        for (int repeat = 0; repeat < repetitions; ++repeat)
+        {
+            if (live)
+            {
+                // Both FIR banks prepare on the harness's control thread. Time
+                // only the preparation call here, before the next audio block
+                // consumes the published bank with a live input history.
+                setP (p, pid::xlow, repeat % 2 == 0 ? 135.0f : 88.3f);
+                const auto start = Clock::now();
+                p.rebuildCrossoverNow();
+                rebuildTimes[(size_t) repeat] = Microseconds (Clock::now() - start).count();
+            }
+
+            for (int index = 0; index < captureBlocks; ++index)
+            {
+                fillBlock();
+                const auto start = Clock::now();
+                p.processBlock (buffer, midi);
+                const auto end = Clock::now();
+                callbackTimes[(size_t) repeat * (size_t) captureBlocks + (size_t) index]
+                    = Microseconds (end - start).count();
+            }
+        }
+
+        const double budget = 1.0e6 * block / rate;
+        auto row = statsObject (callbackTimes, budget);
+        auto& object = *row.getDynamicObject();
+        object.setProperty ("case", scenario);
+        object.setProperty ("mode", mode == classic ? "Classic" : mode == linearLite ? "Lite" : "HQ");
+        object.setProperty ("sample_rate_hz", rate);
+        object.setProperty ("block_samples", block);
+        object.setProperty ("channels", 2);
+        object.setProperty ("instances", 1);
+        object.setProperty ("clip_factor", clipFactor == 0 ? 1 : (1 << (clipFactor - 1)));
+        object.setProperty ("clip_enabled", clipFactor > 0);
+        object.setProperty ("latency_samples", p.getLatencySamples());
+        if (live)
+        {
+            object.setProperty ("transitions", repetitions);
+            object.setProperty ("callbacks_per_transition", captureBlocks);
+            auto control = statsObject (rebuildTimes, std::numeric_limits<double>::infinity());
+            auto* controlObject = control.getDynamicObject();
+            controlObject->setProperty ("count", (int) rebuildTimes.size());
+            controlObject->removeProperty ("callbacks");
+            object.setProperty ("control_rebuild", control);
+        }
+        results.add (std::move (row));
+    };
+
+    for (int rate : { 48000, 96000 })
+        for (int block : { 64, 256, 1024 })
+            for (int mode : { (int) classic, (int) linearLite, (int) linearHQ })
+            {
+                measure (rate, block, mode, "silence");
+                measure (rate, block, mode, "programme");
+                if (mode != classic)
+                    measure (rate, block, mode, "fir_transition");
+            }
+
+    for (int factorChoice = 1; factorChoice <= 4; ++factorChoice)
+        measure (48000, 256, classic, "clip", factorChoice);
+
+    var report (new DynamicObject());
+    auto& object = *report.getDynamicObject();
+    object.setProperty ("schema", 1);
+    object.setProperty ("os", SystemStats::getOperatingSystemName());
+    object.setProperty ("cpu_model", SystemStats::getCpuModel());
+    object.setProperty ("logical_cpus", SystemStats::getNumCpus());
+    object.setProperty ("physical_cores", SystemStats::getNumPhysicalCpus());
+    object.setProperty ("compiler", benchmarkCompiler());
+#if JUCE_DEBUG
+    object.setProperty ("debug", true);
+#else
+    object.setProperty ("debug", false);
+#endif
+    object.setProperty ("fixtures", "synthetic stereo kick, sine and noise");
+    object.setProperty ("timestamp", Time::getCurrentTime().toISO8601 (true));
+    object.setProperty ("results", std::move (results));
+    std::cout << JSON::toString (report, false, 6) << '\n';
+    return 0;
+}
+
 int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI init;
+    if (argc == 2 && String (argv[1]) == "--bench")
+        return runBenchmark();
+
     if (argc >= 5 && String (argv[1]) == "--svg")
     {
         StringArray a;
@@ -1709,6 +1931,7 @@ int main (int argc, char** argv)
     guardChecks();
     firChecks();
     meterChecks();
+    benchmarkStatisticsCheck();
 
     std::cout << (failures == 0 ? "ALL PASSED" : String (failures) + " FAILED") << std::endl;
     return failures == 0 ? 0 : 1;

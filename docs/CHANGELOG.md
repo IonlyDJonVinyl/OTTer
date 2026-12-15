@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added opt-in --bench for whole-processor callback timing and separate FIR control rebuild timing. Hardware timing stays outside CI pass criteria.
 - Optional 2x, 4x and 8x output clipping with aligned Mix, Delta and bypass. The 1x default preserves the original soft clipper and latency. Higher rates reserve 32 samples even when Clip is off.
 - Individual threshold edits notify only their own host automation lane. Auto Gain ignores muted wet output while still measuring heavy attenuation.
 - Replaced gain trails with labelled peak values on hover. The white marker is the band output peak before solo or mute. The detector hold marker appears after a 1 dB fall.
