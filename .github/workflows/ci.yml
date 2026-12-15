@@ -24,6 +24,8 @@ jobs:
           $exe = Get-ChildItem -Recurse build -Filter OTTerTests.exe | Select-Object -First 1
           & $exe.FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe.FullName --validate-vst (Resolve-Path build/OTTer_artefacts/Release/VST3/OTTer.vst3).Path
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - uses: actions/upload-artifact@v4
         with:

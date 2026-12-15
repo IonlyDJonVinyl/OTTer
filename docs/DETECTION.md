@@ -15,6 +15,8 @@ Adaptive Release classifies energy history using 12 ms and 180 ms power averages
 
 The normal test suite reports envelope decay after a synthetic short and sustained event, gain ripple under a steady 35 Hz sine and MID output with all four detector choices. It also checks saved-state migration and Legacy independence.
 
+The optional [OTT 1.37 static fit](measurements/ott-1.37-fit.md) changes the calibration of the OTT Model's static gain curve. It is off by default.
+
 ## Measured in Windows Release
 
 - adaptive release reaches -20 dB sooner after a burst and later after sustained power  (48000 Hz, fixed 142.31 ms, 15 ms event 78.27 ms, 700 ms event 369.98 ms)

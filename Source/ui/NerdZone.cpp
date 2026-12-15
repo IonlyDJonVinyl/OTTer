@@ -106,11 +106,8 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
                "Route a mono or stereo key track to the plug-in sidechain input. OTT Model only.");
     addValue (6, 250, pid::adaptiveRelease, "Adaptive Release", fmtPct,
               "OTT Model only. Let isolated hits recover faster and sustained input recover more slowly.");
-    auto* scope = controls.add (new Label ({}, "OTT Model engine only"));
-    scope->getProperties().set ("tab", 6);
-    scope->setBounds (17, 214, 280, 24);
-    scope->setColour (Label::textColourId, col::textDim);
-    addChildComponent (scope);
+    addToggle (6, 212, pid::staticFit137, "OTT 1.37 STATIC FIT",
+               "OTT Model only. Adjust static compression curves toward measured Xfer OTT 1.37. The Time law stays the same.");
     for (int b = 0; b < numBands; ++b)
     {
         auto* choices = new ComboBox();

@@ -48,7 +48,7 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 - [x] **Measure against the real OTT.** `OTTerTests --vs-ott <OTT.vst3> <dir>` hosts the real OTT (1.37 on the dev machine) and compares. Results: `docs/measurements/vs-ott-1.37.md`.
   - *Measured,* static curves: median 0.26, p95 0.94, max 1.97 dB.
   - *Measured,* burst-test envelope at default: median 0.20 dB, level +0.18 dB.
-- [ ] **Refit the model's constants to OTT 1.37** with the harness. The upward slope and the mid band's downward ratio are off systematically by 0.2–0.5 dB. Keep the 1.3.1 constants available for comparison.
+- [x] **Optional OTT 1.37 static fit.** [Measured on the installed VST3](measurements/ott-1.37-fit.md) with held levels and settings. The 1.3.1 calibration remains the default.
 - [x] **Reference comparison harness.** Static transfer curves, OTTer vs. a reference implementation, with median, max and p95 error.
   - Measured absolute gain error against the independent Faust transcription at 48 kHz, 42 points across three solo bands and two Depth settings. Median 0.02047 dB, nearest-rank p95 0.06646 dB, maximum 0.11429 dB. The OTT 1.37 refit above still needs a separate owner-side comparison.
 - [x] **Crossover measurements.** Magnitude, phase, group delay and reconstruction at several sample rates.
@@ -87,11 +87,12 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 - [x] **Adaptive Release and detector modes.** [OTT Model detection](DETECTION.md) adds per-band Peak, RMS and Hybrid with Model as the default. Tests measured burst and sustained recovery at 48 and 96 kHz and steady 35 Hz gain ripple.
 - [x] **Advanced dynamics and M/S.** Per-band upward and downward knees, optional maximum downward reduction, plus independent wet Mid and Side trims.
 - [x] **Detector sidechain.** [OTT Model](SIDECHAIN.md) accepts an optional mono or stereo host key. Tested shared alignment, bypass, and a 31.53 dB MID gain difference between MID and LOW key tones.
-- [x] **Output limiter.** Opt-in stereo-linked sample peak limiting after Mix, with Instant and 3 ms Lookahead. The test suite checks ceiling, advance gain shaping, project recall, Delta and latency-aligned routes. Compressor detector lookahead and true-peak limiting are separate work.
+- [x] **Output limiter.** Opt-in stereo-linked sample peak limiting after Mix, with Instant and 3 ms Lookahead. The test suite checks ceiling, advance gain shaping, project recall, Delta and latency-aligned routes. Limiting uses sample peaks.
 - [x] **Clean split.** Optional first-order complementary crossover inside Classic with zero crossover latency, smoothed cutoff and morph, neutral reconstruction and aligned Mix/Delta. See BRIEF.md phase 3.
 - [x] **Dynamics lookahead.** Optional 3 ms band delay before gain application. The undelayed internal band taps or aligned external key feed detection. Regression coverage includes both engines, onset response and combined FIR, Clip and output limiter latencies.
 - [x] **Adaptive Noise Guard.** A bounded per-band floor estimate tracks sustained quiet input. The manual floor stays as its anchor.
 - [x] **Clip and saturation curves.** Soft, Hard and Saturation use the same Clip switch and oversampling settings.
 - [x] **Grouped Nerd Zone pages.** Dynamics, protection and routing, and audition and diagnostics group the advanced controls.
 Measured FIR widths, stop probes and live bank replacement are in [FIR transitions](measurements/fir-transitions.txt).
+- [x] **Engineering handoff and Windows verification.** [DSP architecture](DSP_ARCHITECTURE.md), [parameter reference](PARAMETER_REFERENCE.md), [DSP validation](DSP_VALIDATION.md) and [known limitations](KNOWN_LIMITATIONS.md) are current. Manual DAW sessions and listening remain open.
 See BRIEF.md phase 22.

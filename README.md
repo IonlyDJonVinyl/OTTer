@@ -13,11 +13,13 @@ Drag the cyan and orange edges to adjust upward and downward thresholds. Drag be
 
 Choose a page from the menu below the latency and gain readouts.
 
-- **Crossover & bands** adjusts split frequencies, branch strength, attack and release.
-- **Protection** limits upward gain, fades it near a noise floor and optionally relaxes downward compression on attacks. These features default off.
-- **Routing & gain** contains Mix, Phase-Matched Dry, Auto Gain modes, Freeze, bypass, Legacy Delta, Stereo Link and clip oversampling. Enable Auto Gain on the main panel, select Learn during playback and select Learned to hold the result. For 2x, 4x or 8x clipping, select the rate while stopped and enable Clip. Higher rates add 32 samples even with Clip off.
-- **Thresholds** edits each threshold and the gap in dB. Gap writes the two existing threshold parameters.
-- **Band controls** adjusts band depth. DYN bypasses dynamics and makeup while retaining band trim. UP and DOWN bypass individual branches. Mute silences the band even when soloed.
+- **Crossover & bands** sets crossover frequencies and FIR transition profiles. **Clean crossover** offers a first-order complementary split when the main crossover is set to Classic.
+- **Protection** holds Noise Guard, the upward cap, Punch Protect and Sub Protect. **Advanced dynamics** adds custom knees, maximum branch reduction and wet Mid and Side trim.
+- **Detection** chooses the OTT Model detector per band. It also exposes Adaptive Release, the external detector sidechain, dynamics lookahead and the optional OTT 1.37 static fit.
+- **Routing & gain** handles Mix, Phase-Matched Dry, Auto Gain, bypass, Legacy Delta and Stereo Link. **Output** holds clip curve, oversampling and the output limiter. Choose latency-changing settings while stopped.
+- **Thresholds** and **Band controls** edit the three individual bands. **Compare** holds the two A/B slots, gain match, Undo and Redo.
+- **Characters** applies editable dynamics starting points. **Lab** shows live I/O peaks, latency, host block size, callback budget and Auto Gain.
+
 
 ![Nerd Zone](docs/screenshot-nerd.png)
 

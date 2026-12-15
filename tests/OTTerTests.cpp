@@ -1755,7 +1755,7 @@ static void oversamplingChecks()
     }
 }
 
-namespace vsott { int run (const StringArray& args); }
+namespace vsott { int run (const StringArray& args); int validateBuiltVst (const String& path); }
 
 using CrossoverResponse = std::array<std::complex<double>, numBands + 1>;
 
@@ -2775,6 +2775,31 @@ static void adaptiveGuardChecks()
            String (learned, 3) + " dB floor rise, " + String (off, 3) + " dB to " + String (on, 3) + " dB boost");
 }
 
+static void staticFit137Checks()
+{
+    using namespace otter;
+    constexpr double rate = 48000.0;
+    constexpr int frames = 48000, block = 128;
+    const auto input = sine (frames, rate, 470.0, Decibels::decibelsToGain (-75.0f));
+    auto render = [&] (int engine, bool fit, bool depthZero)
+    {
+        OTTerProcessor p;
+        setP (p, pid::mode, (float) classic);
+        setP (p, pid::engine, (float) engine);
+        setP (p, pid::staticFit137, fit ? 1.0f : 0.0f);
+        setP (p, pid::depth, depthZero ? 0.0f : 100.0f);
+        setP (p, bandId (1, pid::solo), 1.0f);
+        p.prepareToPlay (rate, block);
+        return run (p, input, block);
+    };
+    const auto base = render (ottModel, false, false), fitted = render (ottModel, true, false);
+    const auto change = rmsDb (fitted, frames / 2, frames / 2) - rmsDb (base, frames / 2, frames / 2);
+    check (change < -0.18f && change > -0.65f
+               && bitwiseEqual (render (ottModel, false, true), render (ottModel, true, true))
+               && bitwiseEqual (render (legacyV1, false, false), render (legacyV1, true, false)),
+           "OTT 1.37 static fit is opt-in and strength dependent", String (change, 3) + " dB change at -75 dBFS");
+}
+
 int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI init;
@@ -2809,8 +2834,14 @@ int main (int argc, char** argv)
         }
         return screenshot (argv[2], nerd, sc, page);
     }
+    if (argc == 3 && String (argv[1]) == "--validate-vst")
+        return vsott::validateBuiltVst (argv[2]);
     if (argc >= 4 && String (argv[1]) == "--vs-ott")
-        return vsott::run ({ argv[2], argv[3] });
+    {
+        StringArray arguments;
+        for (int i = 2; i < argc; ++i) arguments.add (argv[i]);
+        return vsott::run (arguments);
+    }
 
     if (argc == 2 && String (argv[1]) == "--crossover")
     {
@@ -3108,6 +3139,7 @@ int main (int argc, char** argv)
     firSlopeChecks();
     meterChecks();
     benchmarkStatisticsCheck();
+    staticFit137Checks();
     adaptiveGuardChecks();
     clipCurveChecks();
     diagnosticTapChecks();

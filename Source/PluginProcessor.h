@@ -67,6 +67,7 @@ namespace pid
     inline constexpr const char* outputLimitCeiling = "outputLimitCeiling";
     inline constexpr const char* cleanSplit = "cleanSplit";
     inline constexpr const char* dynamicsLookahead = "dynamicsLookahead";
+    inline constexpr const char* staticFit137 = "staticFit137";
     // per band suffixes
     inline constexpr const char* thrDown = "thrdown";
     inline constexpr const char* thrUp   = "thrup";
@@ -262,6 +263,7 @@ private:
     std::atomic<float>* pOutputLimitMode;
     std::atomic<float>* pOutputLimitCeiling;
     std::atomic<float>* pAdaptiveRelease;
+    std::atomic<float>* pStaticFit137;
     std::atomic<float>* pSubAmount;
     std::atomic<float>* pSubFrequency;
     otter::SubProtect subProtect;
@@ -306,7 +308,7 @@ private:
     // OTT model engine, with its parameters smoothed (applied in 32-sample steps)
     otter::ottmodel::Band modelBands[otter::numBands];
     struct ModelSmooth { juce::SmoothedValue<float> tu, td, up, down, gainDb; } modelSm[otter::numBands];
-    juce::SmoothedValue<float> modelDepth, modelUp, modelDown;
+    juce::SmoothedValue<float> modelDepth, modelUp, modelDown, modelFit;
     struct BandControlSmooth { juce::SmoothedValue<float> depth, dynamic, up, down, audible; } bandControl[otter::numBands];
     int lastEngine = -1;
     void processModelBands (float* band[otter::numBands][2], int n, bool msMode, const float* stereoLinks, float* detDb, float* outPk, float* up, float* down);

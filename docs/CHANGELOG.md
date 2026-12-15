@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added an optional Xfer OTT 1.37 static fit, measured against the installed VST3. The 1.3.1 model remains the default.
 - Added bounded Adaptive Noise Guard, Hard and Saturation output curves, and grouped Nerd Zone pages.
 - Added opt-in 3 ms dynamics lookahead. It advances band detection relative to audio and tracks latency in Mix, Delta and bypass.
 - Added an optional Clean split for Classic. It uses two complementary first-order filters and morphs both the wet crossover and its dry reference over 50 ms without changing crossover latency.

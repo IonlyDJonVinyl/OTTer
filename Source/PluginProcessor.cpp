@@ -168,6 +168,8 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
     layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::clipCurve, 3 },
                     "Clip Curve", StringArray { "Soft", "Hard", "Saturation" }, 0));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::adaptiveGuard, 3 }, "Adaptive Noise Guard", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::staticFit137, 3 },
+                                                     "OTT 1.37 Static Fit", false));
     return layout;
 }
 
@@ -218,6 +220,7 @@ OTTerProcessor::OTTerProcessor()
     pOutputLimitMode = apvts.getRawParameterValue (pid::outputLimitMode);
     pOutputLimitCeiling = apvts.getRawParameterValue (pid::outputLimitCeiling);
     pAdaptiveRelease = apvts.getRawParameterValue (pid::adaptiveRelease);
+    pStaticFit137 = apvts.getRawParameterValue (pid::staticFit137);
     pSubAmount = apvts.getRawParameterValue (pid::subAmount);
     pSubFrequency = apvts.getRawParameterValue (pid::subFrequency);
     pEngine = apvts.getRawParameterValue (pid::engine);
@@ -371,7 +374,7 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     for (auto& m : modelSm)
         for (auto* v : { &m.tu, &m.td, &m.up, &m.down, &m.gainDb })
             v->reset (sr, 0.02);
-    for (auto* v : { &modelDepth, &modelUp, &modelDown })
+    for (auto* v : { &modelDepth, &modelUp, &modelDown, &modelFit })
         v->reset (sr, 0.02);
     snapModelSmoothers();
     bool anySoloAtStart = false;
@@ -431,6 +434,7 @@ void OTTerProcessor::snapModelSmoothers()
 {
     using namespace otter;
     modelDepth.setCurrentAndTargetValue (pDepth->load() * 0.01f);
+    modelFit.setCurrentAndTargetValue (pStaticFit137->load());
     modelUp.setCurrentAndTargetValue (pUp->load() * 0.01f);
     modelDown.setCurrentAndTargetValue (pDown->load() * 0.01f);
     for (int b = 0; b < numBands; ++b)
@@ -454,6 +458,7 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
     namespace om = otter::ottmodel;
 
     modelDepth.setTargetValue (pDepth->load() * 0.01f);
+    modelFit.setTargetValue (pStaticFit137->load());
     modelUp.setTargetValue (pUp->load() * 0.01f);
     modelDown.setTargetValue (pDown->load() * 0.01f);
 
@@ -489,6 +494,7 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
     {
         const int m = jmin (step, n - off);
         const float d = jmax (0.0f, modelDepth.skip (m));
+        const float fit = modelFit.skip (m);
         const float up = modelUp.skip (m), down = modelDown.skip (m);
 
         for (int b = 0; b < numBands; ++b)
@@ -502,6 +508,15 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
             const float upOn = control.up.skip (m), downOn = control.down.skip (m);
             s[b].ups = bandD * up * ms.up.skip (m) * upOn;
             s[b].dns = jmin (1.0f, om::downShape (b, bandD) * om::downStrength (down * ms.down.skip (m))) * downOn;
+            if (fit > 0.0f)
+            {
+                // Static measurements at nominal Time. Leave the 1.3.1 constants as the baseline.
+                constexpr float upwardSlopeCorrection[] { -0.008010f, -0.018747f, -0.007332f };
+                constexpr float upwardKneeOffset[] { -0.334755f, 0.091600f, -0.338130f };
+                s[b].tu = jmin (s[b].tu + fit * upwardKneeOffset[b], s[b].td);
+                s[b].ups *= 1.0f + fit * upwardSlopeCorrection[b];
+                if (b == 1) s[b].dns *= 1.0f - fit * 0.010510f;
+            }
             s[b].makeupDb = om::makeupShape (b, bandD) * om::bands[b].mk;
             s[b].gain = om::Band::dbToGain (ms.gainDb.skip (m));
 
@@ -712,7 +727,7 @@ void OTTerProcessor::applyCharacter (int index)
     };
     for (const auto* id : { pid::engine, pid::depth, pid::time, pid::upward, pid::downward,
                             pid::guard, pid::limitUp, pid::maxUp, pid::noiseFloor, pid::noiseRange,
-                            pid::punch, pid::onset, pid::recovery, pid::adaptiveRelease, pid::subAmount,
+                            pid::punch, pid::onset, pid::recovery, pid::adaptiveRelease, pid::staticFit137, pid::subAmount,
                             pid::subFrequency, pid::stereolink })
         restore (id);
     for (int band = 0; band < numBands; ++band)
