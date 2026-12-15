@@ -43,7 +43,7 @@ After editor changes, use `--shot docs/screenshot.png` and `--shot docs/screensh
 
 The suite passed all 294 automated checks. A separate JUCE VST3 host smoke run loaded the shipping binary at 48 and 96 kHz, round-tripped project state, verified original dry at the reported sample delay and enabled the stereo key bus. The normal Windows CI runs the same smoke command against its own VST3 artifact.
 
-\`\`\`text
+```text
 loaded Otter Collective OTTer 1.0.0, latency 2047
 48000 Hz: reported latency 2047, Mix 0% peak residual 0, recalled Mix 0
 48000 Hz: stereo aux enabled, key leakage into silent main 0
