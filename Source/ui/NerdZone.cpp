@@ -38,24 +38,43 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
         }
 
     page.setComponentID ("advancedPage");
+    page.addSectionHeading ("Dynamics");
     page.addItem ("Crossover & bands", 1);
+    page.addItem ("Thresholds", 4);
+    page.addItem ("Band controls", 5);
+    page.addItem ("Detection", 6);
+    page.addItem ("Advanced dynamics", 7);
+    page.addSectionHeading ("Protection and routing");
     page.addItem ("Protection", 2);
+    page.addItem ("Routing & gain", 3);
+    page.addItem ("Output", 11);
+    page.addItem ("Clean crossover", 12);
+    page.addSectionHeading ("Audition and diagnostics");
+    page.addItem ("Compare", 8);
+    page.addItem ("Characters", 9);
+    page.addItem ("Lab", 10);
     page.onChange = [this] { showPage(); };
     page.setSelectedId (1, dontSendNotification);
     addAndMakeVisible (page);
+    firSlope.addItemList ({ "FIR Transition / Original", "FIR Transition / Narrow", "FIR Transition / Wide" }, 1);
+    firSlope.setTooltip ("Applies to HQ and Lite. Narrow separates adjacent bands more sharply. "
+                         "Wide gives stronger stopband rejection. All three use the same latency.");
+    firSlopeAttachment = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (s, pid::firSlope, firSlope);
+    addChildComponent (firSlope);
     addToggle (2, 214, pid::guard, "NOISE GUARD", "Fade upward gain near the detector floor. The signal stays audible.");
     addValue (2, 250, pid::noiseFloor, "Noise floor", fmtDb, "No upward gain below this level.");
     addValue (2, 286, pid::noiseRange, "Transition", fmtDb, "Range above the floor for a smooth return to full upward gain.");
-    addToggle (2, 334, pid::limitUp, "LIMIT UPWARD GAIN", "Cap upward gain independently of Noise Guard.");
-    addValue (2, 370, pid::maxUp, "Maximum lift", fmtDb, "Limit the upward branch before makeup.");
-    addValue (2, 416, pid::punch, "Punch Protect", fmtPct, "Relax downward reduction by up to 6 dB on attacks. Zero disables protection.");
-    addValue (2, 452, pid::onset, "Onset threshold", fmtDb, "Fast versus slow power difference. Lower detects more transients.");
-    addValue (2, 488, pid::recovery, "Recovery", fmtMs, "How quickly the detector restores normal compression.");
-    addValue (2, 526, pid::subAmount, "Sub Protect", fmtPct,
+    addToggle (2, 322, pid::adaptiveGuard, "ADAPTIVE NOISE FLOOR",
+               "Noise Guard tracks quiet sustained noise up to 12 dB above the manual floor.");
+    addToggle (2, 357, pid::limitUp, "LIMIT UPWARD GAIN", "Cap upward gain independently of Noise Guard.");
+    addValue (2, 390, pid::maxUp, "Maximum lift", fmtDb, "Limit the upward branch before makeup.");
+    addValue (2, 429, pid::punch, "Punch Protect", fmtPct, "Relax downward reduction by up to 6 dB on attacks. Zero disables protection.");
+    addValue (2, 462, pid::onset, "Onset threshold", fmtDb, "Fast versus slow power difference. Lower detects more transients.");
+    addValue (2, 495, pid::recovery, "Recovery", fmtMs, "How quickly the detector restores normal compression.");
+    addValue (2, 532, pid::subAmount, "Sub Protect", fmtPct,
               "Ease compression and makeup at the bottom of LOW. Sub restoration is limited to 9 dB. Band trim still applies.");
-    addValue (2, 562, pid::subFrequency, "Sub frequency", fmtHz,
+    addValue (2, 565, pid::subFrequency, "Sub frequency", fmtHz,
               "Set the frequency of the gradual transition. Sub Protect acts only on the LOW band.");
-    page.addItem ("Routing & gain", 3);
     addValue (3, 212, pid::mix, "Mix", fmtPct, "Blend original and processed audio after output gain and clipping.");
     addToggle (3, 250, pid::phasematch, "PHASE-MATCHED DRY", "Use the Classic allpass phase on dry audio. Off keeps the original waveform.");
     gainMode.addItemList ({ "Auto Gain  /  Adaptive", "Auto Gain  /  Learn", "Auto Gain  /  Learned" }, 1);
@@ -66,13 +85,11 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     addToggle (3, 344, pid::autofreeze, "FREEZE AUTO GAIN", "Pause measurement and hold the current target.");
     addToggle (3, 398, pid::bypass, "INTERNAL BYPASS", "Return the original delayed input, overriding Delta, clipping and trims.");
     addToggle (3, 436, pid::legacydelta, "LEGACY DELTA", "Use the original Delta reference and gain order for older projects.");
-    page.addItem ("Thresholds", 4);
     auto* thresholds = controls.add (new Thresholds (s));
     thresholds->getProperties().set ("tab", 4);
     thresholds->setBounds (14, 212, 288, 380);
     addChildComponent (thresholds);
     addValue (3, 494, pid::stereolink, "Stereo Link", fmtPct, "0% independent L/R, 100% shared dynamics. Mid and Side always run independently.");
-    page.addItem ("Band controls", 5);
     auto* switches = controls.add (new BandControls (s));
     switches->getProperties().set ("tab", 5);
     switches->setBounds (14, 212, 288, 380);
@@ -80,10 +97,11 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     clipRate.addItemList ({ "Clip oversampling  /  1x", "Clip oversampling  /  2x", "Clip oversampling  /  4x",
                             "Clip oversampling  /  8x" }, 1);
     clipRate.setTooltip ("Only the clipper runs faster. 2x to 8x add 32 samples, including when Clip is off. Change while stopped.");
-    clipRate.setBounds (14, 550, 288, 32);
+    clipRate.setBounds (14, 388, 288, 32);
     clipRateAttachment = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (s, pid::clipRate, clipRate);
     addChildComponent (clipRate);
-    page.addItem ("Detection", 6);
+    addToggle (6, 342, pid::dynamicsLookahead, "DYNAMICS LOOKAHEAD  /  3 MS",
+               "Delay the processed audio so band dynamics can anticipate peaks. Change while stopped.");
     addToggle (6, 304, pid::externalSidechain, "EXTERNAL SIDECHAIN",
                "Route a mono or stereo key track to the plug-in sidechain input. OTT Model only.");
     addValue (6, 250, pid::adaptiveRelease, "Adaptive Release", fmtPct,
@@ -112,7 +130,6 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
         }
         detectorAttachments.add (new AudioProcessorValueTreeState::ComboBoxAttachment (s, bandId (b, pid::detector), *choices));
     }
-    page.addItem ("Advanced dynamics", 7);
     const auto kneeValue = [] (double db) { return db == 0.0 ? String ("Engine") : fmtDb (db); };
     const auto limitValue = [] (double db) { return db == 0.0 ? String ("Off") : fmtDb (db); };
     for (int b = numBands - 1; b >= 0; --b)
@@ -131,12 +148,10 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     addValue (7, 575, pid::sideTrim, "Side trim", fmtDb,
               "Adjust processed Side after dynamics, before decoding. Active in stereo M/S mode only.");
 
-    page.addItem ("Compare", 8);
     auto* comparison = controls.add (new AuditionPanel (proc));
     comparison->getProperties().set ("tab", 8);
     comparison->setBounds (14, 212, 288, 365);
     addChildComponent (comparison);
-    page.addItem ("Characters", 9);
     const StringArray characters { "Classic", "Clean", "Punchy", "Absolutely Cooked" };
     constexpr const char* descriptions[] = { "Reset dynamics to the OTT Model defaults.",
         "Lighter dynamics with Noise Guard and a 12 dB cap.",
@@ -161,11 +176,26 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
         controls.add (detail);
         addChildComponent (detail);
     }
-    page.addItem ("Lab", 10);
     auto* lab = controls.add (new LabPanel (proc));
     lab->getProperties().set ("tab", 10);
     lab->setBounds (14, 212, 288, 365);
     addChildComponent (lab);
+    limitMode.addItemList ({ "Limiter / Off", "Limiter / Instant", "Limiter / 3 ms Lookahead" }, 1);
+    limitMode.setTitle ("Output Limiter");
+    limitMode.setTooltip ("Limit peaks after Mix. Lookahead adds 3 ms of latency. Change lookahead while stopped.");
+    limitMode.setBounds (14, 214, 288, 32);
+    limitModeAttachment = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (s, pid::outputLimitMode, limitMode);
+    addChildComponent (limitMode);
+    addValue (11, 258, pid::outputLimitCeiling, "Sample ceiling", fmtDb,
+              "Maximum level of individual samples. Bypass and 0% Mix skip the limiter.");
+    addToggle (12, 214, pid::cleanSplit, "CLEAN SPLIT",
+               "Use a complementary first-order split in Classic mode. A neutral mix retains the original phase. "
+               "HQ and Lite ignore this preference.");
+    clipCurve.addItemList ({ "Clip curve  /  Soft", "Clip curve  /  Hard", "Clip curve  /  Saturation" }, 1);
+    clipCurve.setTooltip ("Shape used when Clip is on. The selected clip oversampling applies to every curve.");
+    clipCurve.setBounds (14, 444, 288, 32);
+    clipCurveAttachment = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (s, pid::clipCurve, clipCurve);
+    addChildComponent (clipCurve);
     refreshReadouts();
     showPage();
 }
@@ -206,7 +236,10 @@ void NerdZone::showPage()
 {
     const int selected = page.getSelectedId();
     gainMode.setVisible (selected == 3);
-    clipRate.setVisible (selected == 3);
+    clipRate.setVisible (selected == 11);
+    clipCurve.setVisible (selected == 11);
+    firSlope.setVisible (selected == 1);
+    limitMode.setVisible (selected == 11);
     xLow->setVisible (selected == 1);
     xHigh->setVisible (selected == 1);
     for (auto& row : matrix)
@@ -224,7 +257,9 @@ void NerdZone::refreshReadouts()
     const float ag = proc.meters.autoGainDb.load();
     String a = proc.apvts.getRawParameterValue (pid::autoGain)->load() > 0.5f ? fmtDb (ag) : String ("off");
     static const char* modeNames[] = { "Linear Phase HQ", "Linear Phase Lite", "Classic" };
-    String m = modeNames[jlimit (0, 2, (int) proc.apvts.getRawParameterValue (pid::mode)->load())];
+    const int mode = jlimit (0, 2, (int) proc.apvts.getRawParameterValue (pid::mode)->load());
+    String m = modeNames[mode];
+    firSlope.setEnabled (mode != classic);
 
     if (page.getSelectedId() == 10)
         for (auto* control : controls)
@@ -243,6 +278,7 @@ void NerdZone::resized()
     using namespace layout;
     const int w = getWidth();
     page.setBounds (14, stripY, w - 28, stripH);
+    firSlope.setBounds (14, 328, w - 28, 26);
 
     // crossover knobs share the main knob row
     const int kw = 98;
@@ -308,20 +344,6 @@ void NerdZone::paint (Graphics& g)
     readout ("AUTO GAIN", autoGainText, rows.removeFromTop (rh));
 
     if (page.getSelectedId() != 1) return;
-
-    // section captions
-    auto caption = [&] (const String& text, float y)
-    {
-        g.setColour (col::textFaint);
-        g.setFont (font (10.0f, Weight::semibold, 0.18f));
-        g.drawText (text, Rectangle<float> (16.0f, y, 200.0f, 14.0f), Justification::centredLeft, false);
-        GlyphArrangement ga;
-        ga.addLineOfText (font (10.0f, Weight::semibold, 0.18f), text, 0, 0);
-        const float tw = ga.getBoundingBox (0, -1, false).getWidth();
-        g.setColour (col::lineSoft);
-        g.drawHorizontalLine (roundToInt (y + 7.0f), 16.0f + tw + 8.0f, b.getWidth() - 16.0f);
-    };
-    caption ("PER BAND", (float) chipsY);
 
     // matrix column headers
     const float colW = (b.getWidth() - matrixLeft - 14.0f) / 4.0f;

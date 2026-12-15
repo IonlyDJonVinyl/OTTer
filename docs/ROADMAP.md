@@ -87,4 +87,11 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 - [x] **Adaptive Release and detector modes.** [OTT Model detection](DETECTION.md) adds per-band Peak, RMS and Hybrid with Model as the default. Tests measured burst and sustained recovery at 48 and 96 kHz and steady 35 Hz gain ripple.
 - [x] **Advanced dynamics and M/S.** Per-band upward and downward knees, optional maximum downward reduction, plus independent wet Mid and Side trims.
 - [x] **Detector sidechain.** [OTT Model](SIDECHAIN.md) accepts an optional mono or stereo host key. Tested shared alignment, bypass, and a 31.53 dB MID gain difference between MID and LOW key tones.
+- [x] **Output limiter.** Opt-in stereo-linked sample peak limiting after Mix, with Instant and 3 ms Lookahead. The test suite checks ceiling, advance gain shaping, project recall, Delta and latency-aligned routes. Compressor detector lookahead and true-peak limiting are separate work.
+- [x] **Clean split.** Optional first-order complementary crossover inside Classic with zero crossover latency, smoothed cutoff and morph, neutral reconstruction and aligned Mix/Delta. See BRIEF.md phase 3.
+- [x] **Dynamics lookahead.** Optional 3 ms band delay before gain application. The undelayed internal band taps or aligned external key feed detection. Regression coverage includes both engines, onset response and combined FIR, Clip and output limiter latencies.
+- [x] **Adaptive Noise Guard.** A bounded per-band floor estimate tracks sustained quiet input. The manual floor stays as its anchor.
+- [x] **Clip and saturation curves.** Soft, Hard and Saturation use the same Clip switch and oversampling settings.
+- [x] **Grouped Nerd Zone pages.** Dynamics, protection and routing, and audition and diagnostics group the advanced controls.
+Measured FIR widths, stop probes and live bank replacement are in [FIR transitions](measurements/fir-transitions.txt).
 See BRIEF.md phase 22.

@@ -106,6 +106,8 @@ struct BandComp
         float attCoef = 0.0f, relCoef = 0.0f;   // one-pole coefficients
         float dynamic = 1.0f;                   // post-smoothing dynamics bypass ramp
         float gain = 1.0f;                      // linear output gain
+        const float* lookaheadL = nullptr;
+        const float* lookaheadR = nullptr;
         const float* coupling = nullptr;    // optional per-sample L/R link ramp
         bool linked = true;                     // link L/R detection
     };
@@ -166,7 +168,8 @@ struct BandComp
         {
             const float link = s.linked ? (s.coupling != nullptr ? s.coupling[i] : 1.0f) : 0.0f;
             const bool linked = link >= 1.0f;
-            const float aL = std::abs (L[i]), aR = std::abs (R[i]);
+            const float aL = std::abs (s.lookaheadL != nullptr ? s.lookaheadL[i] : L[i]);
+            const float aR = std::abs (s.lookaheadR != nullptr ? s.lookaheadR[i] : R[i]);
 
             if (s.protection != nullptr) s.protection->advance();
             if (s.subProtect != nullptr) s.subProtect->advance();

@@ -2294,9 +2294,496 @@ static void diagnosticTapChecks()
            String (inPeak, 3) + " dBFS input, " + String (outPeak, 3) + " dBFS output");
 }
 
+static void outputLimiterChecks()
+{
+    using Limit = otter::OutputLimiter;
+    {
+        Limit limiter;
+        limiter.prepare (48000.0);
+        const int delay = Limit::delaySamples (48000.0);
+        bool accurate = true;
+        float beforePeak = 1.0f;
+        for (int i = 0; i < delay * 5; ++i)
+        {
+            const float x = i == delay * 2 ? 2.0f : 0.25f;
+            const auto out = limiter.process ({ x, x * 0.5f, x, x * 0.5f, 0.0f, 0.0f, true, false },
+                                              0.5f, Limit::lookahead);
+            if (i < delay) accurate &= out.monitorL == 0.0f;
+            if (i >= delay) accurate &= std::abs (out.monitorL) <= 0.500001f
+                                      && std::abs (out.monitorR - 0.5f * out.monitorL) < 1.0e-6f;
+            if (i == delay * 3 - 1) beforePeak = out.monitorL;
+            if (i == delay * 3) accurate &= std::abs (out.monitorL - 0.5f) < 1.0e-6f;
+        }
+        check (accurate && beforePeak < 0.08f && beforePeak > 0.06f,
+               "lookahead limiter anticipates an isolated peak and preserves stereo balance",
+               "previous sample " + String (beforePeak, 6) + ", expected near 0.0625");
+    }
+
+    constexpr int size = 18000;
+    bool aligned = true, ceilings = true;
+    float maxDeltaError = 0.0f;
+    for (double rate : { 48000.0, 96000.0 })
+        for (int mode : { (int) classic, (int) linearLite, (int) linearHQ })
+            for (int clipRate : { 0, 1 })
+            {
+                const int delay = (mode == classic ? 0 : (tapsForMode (mode, rate) - 1) / 2)
+                                + (clipRate > 0 ? Clipper::latency : 0) + Limit::delaySamples (rate);
+                const auto input = sine (size, rate, 1000.0, 0.7f);
+                auto render = [&] (int limiter, int path)
+                {
+                    OTTerProcessor p;
+                    neutral (p);
+                    setP (p, pid::outGain, 8.0f);
+                    setP (p, pid::mode, (float) mode);
+                    setP (p, pid::clipRate, (float) clipRate);
+                    setP (p, pid::clip, clipRate > 0 ? 1.0f : 0.0f);
+                    setP (p, pid::outputLimitMode, (float) limiter);
+                    setP (p, pid::outputLimitCeiling, -6.0f);
+                    setP (p, pid::mix, path == 1 ? 0.0f : path == 4 || path == 5 ? 78.0f : 100.0f);
+                    setP (p, pid::bypass, path == 2 ? 1.0f : 0.0f);
+                    setP (p, pid::delta, path == 4 ? 1.0f : 0.0f);
+                    p.prepareToPlay (rate, 137);
+                    aligned &= p.getLatencySamples() == delay - (limiter == Limit::lookahead ? 0 : Limit::delaySamples (rate));
+                    if (path != 3) return run (p, input, 137);
+                    AudioBuffer<float> out (input);
+                    MidiBuffer midi;
+                    for (int i = 0; i < size; i += 137)
+                    {
+                        AudioBuffer<float> view (out.getArrayOfWritePointers(), 2, i, jmin (137, size - i));
+                        p.processBlockBypassed (view, midi);
+                    }
+                    return out;
+                };
+                const auto limited = render (Limit::lookahead, 0);
+                const auto instant = render (Limit::instant, 0);
+                const float ceiling = Decibels::decibelsToGain (-6.0f);
+                for (auto* audio : { &limited, &instant })
+                {
+                    const float peak = audio->getMagnitude (0, size);
+                    ceilings &= peak <= ceiling + 1.0e-6f && peak >= 0.9f * ceiling;
+                }
+                for (int path : { 1, 2, 3 })
+                {
+                    const auto dry = render (Limit::lookahead, path);
+                    for (int i = 0; i < size; ++i)
+                        aligned &= dry.getSample (0, i) == (i < delay ? 0.0f : input.getSample (0, i - delay));
+                }
+                const auto delta = render (Limit::lookahead, 4);
+                const auto mixed = render (Limit::lookahead, 5);
+                // The linear modes' neutral reference is the original.
+                if (mode != classic)
+                    for (int i = delay + 4096; i < size; ++i)
+                        maxDeltaError = jmax (maxDeltaError, std::abs (delta.getSample (0, i)
+                            - (mixed.getSample (0, i) - input.getSample (0, i - delay))));
+            }
+    check (ceilings, "output limiter enforces sample ceiling in Instant and Lookahead",
+           "-6 dBFS across crossover and clip latency modes");
+    check (aligned, "limiter lookahead preserves original dry and both bypass paths",
+           "48 and 96 kHz across Classic, Lite, HQ and 1x/2x Clip");
+    check (maxDeltaError < 2.0e-6f, "limiter contribution is present in Mix-weighted Delta",
+           "maximum difference " + String (maxDeltaError, 9));
+
+    OTTerProcessor saved, loaded;
+    setP (saved, pid::outputLimitMode, (float) Limit::lookahead);
+    setP (saved, pid::outputLimitCeiling, -4.5f);
+    MemoryBlock state;
+    saved.getStateInformation (state);
+    loaded.setStateInformation (state.getData(), (int) state.getSize());
+    const float savedCeiling = loaded.apvts.getRawParameterValue (pid::outputLimitCeiling)->load();
+    check (loaded.apvts.getRawParameterValue (pid::outputLimitMode)->load() == (float) Limit::lookahead
+               && std::abs (savedCeiling + 4.5f) < 0.01f,
+           "limiter state survives project recall", "Lookahead at -4.5 dBFS");
+}
+
+static void firSlopeChecks()
+{
+    constexpr int block = 137;
+    constexpr float impulseGain = 0.25f;
+    constexpr float lowEdge = 220.0f, highEdge = 2500.0f;
+    const auto configure = [&](OTTerProcessor& p, int mode, int profile)
+    {
+        neutral (p);
+        setP (p, pid::mode, (float) mode);
+        setP (p, pid::firSlope, (float) profile);
+        setP (p, pid::xlow, lowEdge);
+        setP (p, pid::xhigh, highEdge);
+    };
+
+    for (double rate : { 48000.0, 96000.0 })
+        for (int mode : { (int) linearLite, (int) linearHQ })
+        {
+            const int taps = tapsForMode (mode, rate), delay = (taps - 1) / 2;
+            AudioBuffer<float> impulse (2, taps + block);
+            impulse.clear();
+            impulse.setSample (0, 0, impulseGain);
+            impulse.setSample (1, 0, -impulseGain);
+            bool aligned = true;
+            float reconstructionError = 0.0f, symmetryError = 0.0f, defaultError = 0.0f;
+            double widths[2][3] {}, stopDb[2][3] {};
+            for (int profile = 0; profile < 3; ++profile)
+            {
+                OTTerProcessor sum;
+                configure (sum, mode, profile);
+                sum.prepareToPlay (rate, block);
+                aligned &= sum.getLatencySamples() == delay;
+                auto full = run (sum, impulse, block);
+                for (int i = 0; i < impulse.getNumSamples(); ++i)
+                    for (int ch = 0; ch < 2; ++ch)
+                    {
+                        const float expected = i == delay ? impulse.getSample (ch, 0) : 0.0f;
+                        reconstructionError = jmax (reconstructionError, std::abs (full.getSample (ch, i) - expected));
+                    }
+
+                for (int edge = 0; edge < 2; ++edge)
+                {
+                    OTTerProcessor solo;
+                    configure (solo, mode, profile);
+                    setP (solo, bandId (edge == 0 ? 0 : 2, pid::solo), 1.0f);
+                    solo.prepareToPlay (rate, block);
+                    const auto output = run (solo, impulse, block);
+                    const float cutoff = edge == 0 ? lowEdge : highEdge;
+                    const auto* kernel = output.getReadPointer (0);
+                    const auto lowPass = [&](double frequency)
+                    {
+                        const double theta = 2.0 * kPi * frequency / rate;
+                        double response = 0.0;
+                        for (int i = 0; i < taps; ++i)
+                            response += (double) kernel[i] * std::cos (theta * (double) (i - delay));
+                        response /= impulseGain;
+                        return edge == 0 ? response : 1.0 - response;
+                    };
+                    const auto crossing = [&](double amplitude)
+                    {
+                        double lo = cutoff - 180.0, hi = cutoff + 180.0;
+                        for (int step = 0; step < 15; ++step)
+                        {
+                            const double mid = 0.5 * (lo + hi);
+                            if (lowPass (mid) > amplitude) lo = mid;
+                            else hi = mid;
+                        }
+                        return 0.5 * (lo + hi);
+                    };
+                    widths[edge][profile] = crossing (0.1) - crossing (0.9);
+                    const double stopMagnitude = std::abs (lowPass (cutoff + 4.0 * rate / taps));
+                    stopDb[edge][profile] = 20.0 * std::log10 (std::max (stopMagnitude, 1.0e-12));
+                    for (int i = 0; i < delay; ++i)
+                        symmetryError = jmax (symmetryError, std::abs (kernel[i] - kernel[2 * delay - i]));
+
+                    if (profile == 0)
+                    {
+                        const auto expected = designLowpass (rate, cutoff, taps);
+                        for (int i = 0; i < taps; ++i)
+                        {
+                            const float target = edge == 0 ? expected[(size_t) i]
+                                : (i == delay ? 1.0f : 0.0f) - expected[(size_t) i];
+                            defaultError = jmax (defaultError, std::abs (kernel[i] / impulseGain - target));
+                        }
+                    }
+                }
+            }
+            const auto context = String (mode == linearLite ? "Lite " : "HQ ") + String (rate / 1000.0, 0) + " kHz";
+            for (int edge = 0; edge < 2; ++edge)
+            {
+                const auto* width = widths[edge];
+                const auto* stop = stopDb[edge];
+                check (width[1] > 0.0 && width[1] < width[0] * 0.9 && width[2] > width[0] * 1.08,
+                       "FIR transition widths " + context + (edge == 0 ? " LOW" : " HIGH"),
+                       "narrow/original/wide " + String (width[1], 2) + "/" + String (width[0], 2) + "/"
+                         + String (width[2], 2) + " Hz, stop probe " + String (stop[1], 1) + "/"
+                         + String (stop[0], 1) + "/" + String (stop[2], 1) + " dB");
+            }
+            check (aligned && reconstructionError < 2.0e-7f && symmetryError < 2.0e-7f && defaultError < 2.0e-6f,
+                   "FIR profiles preserve latency and linear-phase reconstruction " + context,
+                   "all profiles active, original kernel compared with prior coefficients");
+        }
+
+    {
+        constexpr double rate = 48000.0;
+        const auto input = sine (24000, rate, lowEdge + 17.0, 0.12f);
+        auto setup = [&](OTTerProcessor& p, int shape)
+        {
+            configure (p, linearHQ, shape);
+            setP (p, bandId (0, pid::solo), 1.0f);
+            p.prepareToPlay (rate, block);
+        };
+        OTTerProcessor live, fresh;
+        setup (live, 0);
+        setup (fresh, 2);
+        const auto before = run (live, input, block);
+        setP (live, pid::firSlope, 2.0f);
+        live.rebuildCrossoverNow();
+        const auto after = run (live, input, block);
+        const auto wide = run (fresh, input, block);
+        const float changed = rmsDb (after, 12000, 12000) - rmsDb (before, 12000, 12000);
+        float error = 0.0f;
+        // The retiring bank has faded out by the settled observation window.
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 12000; i < 24000; ++i)
+                error = jmax (error, std::abs (after.getSample (ch, i) - wide.getSample (ch, i)));
+        check (changed > 1.0f && error < 3.0e-6f && live.getLatencySamples() == fresh.getLatencySamples(),
+               "live FIR transition selection publishes a new bank", String (changed, 2) + " dB at crossover shoulder");
+    }
+
+    {
+        constexpr double rate = 48000.0;
+        const auto input = noise (12000, 0.1f, 982);
+        auto render = [&](int shape)
+        {
+            OTTerProcessor p;
+            configure (p, classic, shape);
+            p.prepareToPlay (rate, block);
+            return run (p, input, block);
+        };
+        check (bitwiseEqual (render (1), render (2)),
+               "FIR transition choice leaves Classic crossover unchanged", "bit-exact output");
+    }
+}
+
+static void cleanSplitChecks()
+{
+    constexpr int block = 137;
+    float nullError = 0.0f;
+    bool noAddedLatency = true;
+    for (double rate : { 44100.0, 48000.0, 96000.0 })
+        for (bool midSide : { false, true })
+        {
+            OTTerProcessor p;
+            neutral (p);
+            setP (p, pid::mode, (float) classic);
+            setP (p, pid::ms, midSide ? 1.0f : 0.0f);
+            setP (p, pid::cleanSplit, 1.0f);
+            p.prepareToPlay (rate, block);
+            noAddedLatency &= p.getLatencySamples() == 0;
+            const auto input = noise (12000, 0.12f, 924);
+            const auto output = run (p, input, block);
+            for (int ch = 0; ch < 2; ++ch)
+                for (int i = 0; i < input.getNumSamples(); ++i)
+                    nullError = jmax (nullError, std::abs (output.getSample (ch, i) - input.getSample (ch, i)));
+        }
+    check (noAddedLatency && nullError < 2.0e-7f,
+           "neutral Clean split reconstructs stereo and M/S at zero latency",
+           "44.1/48/96 kHz, max difference " + String (nullError, 9));
+
+    constexpr double rate = 48000.0;
+    const auto soloLevel = [&](int band, double frequency)
+    {
+        OTTerProcessor p;
+        neutral (p);
+        setP (p, pid::mode, (float) classic);
+        setP (p, pid::cleanSplit, 1.0f);
+        setP (p, bandId (band, pid::solo), 1.0f);
+        p.prepareToPlay (rate, block);
+        const auto input = sine (19200, rate, frequency, 0.2f);
+        return rmsDb (run (p, input, block), 9600, 9600) - rmsDb (input, 9600, 9600);
+    };
+    const float low = soloLevel (0, 30), mid = soloLevel (1, 470), high = soloLevel (2, 9000);
+    check (low > -1.0f && mid > -1.0f && high > -1.0f
+               && low - soloLevel (1, 30) > 8.0f && mid - soloLevel (0, 470) > 10.0f
+               && high - soloLevel (1, 9000) > 10.0f,
+           "Clean retains band separation",
+           "main-band response " + String (low, 2) + "/" + String (mid, 2) + "/" + String (high, 2) + " dB");
+
+    bool aligned = true;
+    float maxDelta = 0.0f, maxStep = 0.0f;
+    for (int clipRate : { 0, 2 })
+    {
+        OTTerProcessor delta, normal;
+        for (auto* p : { &delta, &normal })
+        {
+            neutral (*p);
+            setP (*p, pid::mode, (float) classic);
+            setP (*p, pid::clipRate, (float) clipRate);
+            setP (*p, pid::outputLimitMode, (float) OutputLimiter::lookahead);
+            setP (*p, pid::mix, 64.0f);
+            setP (*p, pid::phasematch, 1.0f);
+            setP (*p, pid::delta, p == &delta ? 1.0f : 0.0f);
+            p->prepareToPlay (rate, block);
+            aligned &= p->getLatencySamples() == OutputLimiter::delaySamples (rate)
+                         + (clipRate > 0 ? Clipper::latency : 0);
+        }
+        constexpr int length = block * 96;
+        auto input = sine (length, rate, 220.0, 0.1f);
+        auto dry = AudioBuffer<float> (input), difference = AudioBuffer<float> (input);
+        MidiBuffer midi;
+        for (int offset = 0; offset < length; offset += block)
+        {
+            const int index = offset / block;
+            for (auto* p : { &normal, &delta })
+            {
+                if (index == 20 || index == 65)
+                    setP (*p, pid::cleanSplit, index == 20 ? 1.0f : 0.0f);
+                // Sweep the two complementary filters only when fully Clean.
+                if (index >= 40 && index < 49)
+                {
+                    setP (*p, pid::xlow, (float) (88 + (index - 39) * 24));
+                    setP (*p, pid::xhigh, (float) (2500 + (index - 39) * 240));
+                }
+                auto& destination = p == &delta ? difference : dry;
+                AudioBuffer<float> view (destination.getArrayOfWritePointers(), 2, offset, block);
+                p->processBlock (view, midi);
+            }
+        }
+        // Check the blend where crossover coefficients are fixed. During the
+        // Clean-only sweep, the complementary split should also null.
+        maxDelta = jmax (maxDelta, difference.getMagnitude (0, length));
+        for (int i = block * 10; i < length; ++i)
+            maxStep = jmax (maxStep, std::abs (dry.getSample (0, i) - dry.getSample (0, i - 1)));
+    }
+    check (aligned && maxDelta < 2.0e-6f && maxStep < 0.012f,
+           "Clean toggles smoothly and keeps Mix and Delta aligned",
+           "1x/4x clip and limiter delay, max Delta " + String (maxDelta, 9)
+               + ", max sample step " + String (maxStep, 6));
+
+    OTTerProcessor p;
+    auto old = p.apvts.copyState();
+    old.removeChild (old.getChildWithProperty ("id", pid::cleanSplit), nullptr);
+    MemoryBlock prior, saved;
+    AudioProcessor::copyXmlToBinary (*old.createXml(), prior);
+    setP (p, pid::cleanSplit, 1.0f);
+    p.getStateInformation (saved);
+    p.setStateInformation (prior.getData(), (int) prior.getSize());
+    const bool reset = p.apvts.getRawParameterValue (pid::cleanSplit)->load() == 0.0f;
+    p.setStateInformation (saved.getData(), (int) saved.getSize());
+    check (reset && p.apvts.getRawParameterValue (pid::cleanSplit)->load() == 1.0f,
+           "Clean preference preserves project compatibility", "missing switch defaults to Classic");
+}
+
+static void dynamicsLookaheadChecks()
+{
+    constexpr int rate = 48000, block = 137, length = 12000, onset = 4800, delay = 144;
+    constexpr int measurement = 144;
+    auto burst = sine (length, rate, 1000, 0.6f);
+    burst.clear (0, onset);
+
+    for (int engine : { (int) ottModel, (int) legacyV1 })
+    {
+        OTTerProcessor fixed, advance;
+        for (auto* p : { &fixed, &advance })
+        {
+            setP (*p, pid::mode, classic);
+            setP (*p, pid::engine, (float) engine);
+            setP (*p, pid::upward, 0);
+            setP (*p, bandId (1, pid::solo), 1);
+            setP (*p, bandId (1, pid::thrDown), -40);
+            setP (*p, bandId (1, pid::attack), 3);
+            setP (*p, pid::dynamicsLookahead, p == &advance ? 1.0f : 0.0f);
+            p->prepareToPlay (rate, block);
+        }
+        const auto uncompressedOnset = run (fixed, burst, block);
+        const auto anticipatedOnset = run (advance, burst, block);
+        const auto reduction = rmsDb (uncompressedOnset, onset, measurement)
+                               - rmsDb (anticipatedOnset, onset + delay, measurement);
+        check (fixed.getLatencySamples() == 0 && advance.getLatencySamples() == delay
+                   && anticipatedOnset.getMagnitude (0, onset + delay) == 0.0f && reduction > 0.5f,
+               "dynamics lookahead anticipates a tone burst in both engines",
+               String (engine) + ", " + String (reduction, 2) + " dB lower first 3 ms");
+    }
+
+    const auto impulse = [&]
+    {
+        AudioBuffer<float> x (2, length);
+        x.clear();
+        x.setSample (0, onset, 0.0625f);
+        x.setSample (1, onset, -0.125f);
+        return x;
+    }();
+    constexpr int expectedDelay = 2047 + 32 + 144 + delay;
+    bool aligned = true;
+    for (int route = 0; route < 4; ++route)
+    {
+        OTTerProcessor p;
+        setP (p, pid::mode, linearHQ);
+        setP (p, pid::clipRate, 1);
+        setP (p, pid::outputLimitMode, (float) OutputLimiter::lookahead);
+        setP (p, pid::dynamicsLookahead, 1);
+        if (route == 0) setP (p, pid::mix, 0);
+        if (route == 1) setP (p, pid::bypass, 1);
+        if (route == 3)
+        {
+            neutral (p);
+            setP (p, pid::delta, 1);
+        }
+        p.prepareToPlay (rate, block);
+        AudioBuffer<float> output (impulse);
+        MidiBuffer midi;
+        for (int pos = 0; pos < length; pos += block)
+        {
+            AudioBuffer<float> view (output.getArrayOfWritePointers(), 2, pos, jmin (block, length - pos));
+            if (route == 2) p.processBlockBypassed (view, midi);
+            else p.processBlock (view, midi);
+        }
+        aligned &= p.getLatencySamples() == expectedDelay;
+        for (int ch = 0; ch < 2; ++ch)
+            for (int i = 0; i < length; ++i)
+            {
+                const float expected = i == onset + expectedDelay ? impulse.getSample (ch, onset) : 0.0f;
+                aligned &= route == 3 ? std::abs (output.getSample (ch, i)) < 1.0e-5f
+                                      : output.getSample (ch, i) == expected;
+            }
+    }
+    check (aligned, "dynamics lookahead composes latency across routes",
+           String (expectedDelay) + " samples for Mix 0%, both bypass paths and neutral Delta");
+}
+
+static void clipCurveChecks()
+{
+    using otter::Clipper;
+    const auto x = sine (24000, 48000, 700.0, 0.75f);
+    auto render = [&x] (int curve, bool active)
+    {
+        OTTerProcessor p;
+        neutral (p);
+        setP (p, pid::mode, classic);
+        setP (p, pid::clip, active ? 1.0f : 0.0f);
+        setP (p, pid::clipCurve, (float) curve);
+        setP (p, pid::outGain, 4);
+        p.prepareToPlay (48000, 256);
+        return run (p, x);
+    };
+    const auto off = render (0, false);
+    check (bitwiseEqual (off, render (1, false)) && bitwiseEqual (off, render (2, false)),
+           "Clip curve selection is inert while Clip is off", "whole processor");
+    const auto soft = render (0, true), hard = render (1, true), saturation = render (2, true);
+    check (hard.getMagnitude (0, 24000) == 1.0f
+               && soft.getMagnitude (0, 24000) <= 1.0f && saturation.getMagnitude (0, 24000) < 0.95f
+               && ! bitwiseEqual (hard, soft) && ! bitwiseEqual (soft, saturation),
+           "Soft, Hard and Saturation clip curves have distinct bounded responses", "driven 700 Hz");
+}
+
+static void adaptiveGuardChecks()
+{
+    Protection guard;
+    guard.prepare (48000);
+    guard.guard.setCurrentAndTargetValue (1);
+    guard.floorDb.setCurrentAndTargetValue (-80);
+    guard.rangeDb.setCurrentAndTargetValue (15);
+    guard.capDb.setCurrentAndTargetValue (30);
+    guard.adaptiveGuard.setCurrentAndTargetValue (1);
+    float off = guard.lift (12, -75);
+    for (int i = 0; i < 200; ++i) guard.observeFloor (-30, 480);
+    const bool programUnchanged = guard.learnedOffset == 0;
+    for (int i = 0; i < 500; ++i) guard.observeFloor (-75, 480);
+    const float on = guard.lift (12, -75);
+    const float learned = guard.learnedOffset;
+    for (int i = 0; i < 300; ++i) guard.observeFloor (-120, 480);
+    const bool silenceHolds = guard.learnedOffset == learned;
+    guard.adaptiveGuard.setCurrentAndTargetValue (0);
+    guard.observeFloor (-75, 480);
+    check (programUnchanged && silenceHolds && on == 0 && learned > 7.5f
+               && guard.lift (12, -75) == off,
+           "Adaptive Noise Guard follows sustained quiet noise only",
+           String (learned, 3) + " dB floor rise, " + String (off, 3) + " dB to " + String (on, 3) + " dB boost");
+}
+
 int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI init;
+    if (argc == 2 && String (argv[1]) == "--fir-slopes")
+    {
+        firSlopeChecks();
+        std::cout << (failures == 0 ? "ALL PASSED" : String (failures) + " FAILED") << std::endl;
+        return failures == 0 ? 0 : 1;
+    }
     if (argc >= 2 && String (argv[1]) == "--sub-report")
         return subProtectReport (argc > 2 ? String (argv[2]) : String());
 
@@ -2596,6 +3083,9 @@ int main (int argc, char** argv)
 
     modelChecks();
     oversamplingChecks();
+    outputLimiterChecks();
+    dynamicsLookaheadChecks();
+    cleanSplitChecks();
     autoGainMutedChecks();
     thresholdAutomationChecks();
     peakReadoutChecks();
@@ -2615,8 +3105,11 @@ int main (int argc, char** argv)
     punchChecks();
     guardChecks();
     firChecks();
+    firSlopeChecks();
     meterChecks();
     benchmarkStatisticsCheck();
+    adaptiveGuardChecks();
+    clipCurveChecks();
     diagnosticTapChecks();
     characterChecks();
     auditionChecks();

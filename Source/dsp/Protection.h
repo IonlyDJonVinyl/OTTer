@@ -6,7 +6,35 @@ namespace otter
 // One control ramp per band. Both channels see the same settings for each sample.
 struct Protection
 {
-    juce::SmoothedValue<float> guard, floorDb, rangeDb, capDb;
+    juce::SmoothedValue<float> guard, floorDb, rangeDb, capDb, adaptiveGuard;
+    double sampleRate = 48000.0;
+    float learnedOffset = 0.0f;
+    float quietTime = 0.0f;
+
+    // A block peak of the existing detector makes loud content ineligible.
+    // Require a quiet hold before adapting and anchor the estimate to the manual floor.
+    void observeFloor (float detectorDb, int samples) noexcept
+    {
+        if (adaptiveGuard.getTargetValue() == 0.0f)
+        {
+            quietTime = 0.0f;
+            if (adaptiveGuard.getCurrentValue() == 0.0f) learnedOffset = 0.0f;
+            return;
+        }
+        const float base = floorDb.getCurrentValue();
+        const float elapsed = (float) (samples / sampleRate);
+        if (detectorDb < base - 18.0f || detectorDb > base + 9.0f)
+        {
+            quietTime = 0.0f;
+            return;
+        }
+        quietTime += elapsed;
+        if (quietTime < 0.25f) return;
+        quietTime = 0.25f;
+        const float target = std::clamp (detectorDb - base + 3.0f, 0.0f, 12.0f);
+        const float speed = target > learnedOffset ? 2.0f : 0.8f;
+        learnedOffset += std::clamp (target - learnedOffset, -speed * elapsed, speed * elapsed);
+    }
 
     struct Transient { float fast = 0, slow = 0, score = 0; } state[3];
     juce::SmoothedValue<float> punch;
@@ -35,11 +63,13 @@ struct Protection
 
     void prepare (double rate)
     {
+        sampleRate = rate;
+        learnedOffset = quietTime = 0.0f;
         state[0] = state[1] = state[2] = {};
         fastRate = (float) -std::expm1 (-1.0 / (0.0006 * rate));
         slowRate = (float) -std::expm1 (-1.0 / (0.025 * rate));
         scoreRate = (float) -std::expm1 (-1.0 / (0.001 * rate));
-        for (auto* v : { &punch, &guard, &floorDb, &rangeDb, &capDb })
+        for (auto* v : { &punch, &guard, &floorDb, &rangeDb, &capDb, &adaptiveGuard })
             v->reset (rate, 0.02);
     }
 
@@ -49,6 +79,7 @@ struct Protection
             state[0] = state[1] = state[2] = {};
         guard.getNextValue();
         floorDb.getNextValue();
+        adaptiveGuard.getNextValue();
         rangeDb.getNextValue();
         capDb.getNextValue();
     }
@@ -57,7 +88,8 @@ struct Protection
     {
         const float limited = std::min (db, capDb.getCurrentValue());
         if (guard.getCurrentValue() == 0.0f) return limited;
-        const float t = std::clamp ((level - floorDb.getCurrentValue()) / rangeDb.getCurrentValue(), 0.0f, 1.0f);
+        const float floor = floorDb.getCurrentValue() + adaptiveGuard.getCurrentValue() * learnedOffset;
+        const float t = std::clamp ((level - floor) / rangeDb.getCurrentValue(), 0.0f, 1.0f);
         const float weight = t * t * (3.0f - 2.0f * t);
         return limited * (1.0f - guard.getCurrentValue() * (1.0f - weight));
     }

@@ -6,6 +6,8 @@
 #include "dsp/ExternalSidechain.h"
 #include "dsp/Fir.h"
 #include "dsp/Clipper.h"
+#include "dsp/CleanSplit.h"
+#include "dsp/OutputLimiter.h"
 #include "dsp/OttModel.h"
 
 namespace otter
@@ -28,6 +30,7 @@ namespace pid
     inline constexpr const char* delta    = "delta";
     inline constexpr const char* engine   = "engine";   // added in state version 2
 
+    inline constexpr const char* adaptiveGuard = "adaptiveGuard";
     inline constexpr const char* guard = "guard";
     inline constexpr const char* limitUp = "limitUp";
     inline constexpr const char* maxUp = "maxUp";
@@ -52,12 +55,18 @@ namespace pid
     inline constexpr const char* detector = "detector";
     inline constexpr const char* subAmount = "subamount";
     inline constexpr const char* subFrequency = "subfrequency";
+    inline constexpr const char* clipCurve = "clipCurve";
     inline constexpr const char* clipRate = "clipRate";
+    inline constexpr const char* firSlope = "firSlope";
     inline constexpr const char* midTrim = "midtrim";
     inline constexpr const char* sideTrim = "sidetrim";
     inline constexpr const char* upKnee = "upknee";
     inline constexpr const char* downKnee = "downknee";
     inline constexpr const char* maxReduction = "maxreduction";
+    inline constexpr const char* outputLimitMode = "outputLimitMode";
+    inline constexpr const char* outputLimitCeiling = "outputLimitCeiling";
+    inline constexpr const char* cleanSplit = "cleanSplit";
+    inline constexpr const char* dynamicsLookahead = "dynamicsLookahead";
     // per band suffixes
     inline constexpr const char* thrDown = "thrdown";
     inline constexpr const char* thrUp   = "thrup";
@@ -206,7 +215,7 @@ private:
     void processChunk (juce::AudioBuffer<float>& buffer, int start, int num, bool hostBypassed,
                        int mainChannels, const float* sideLeft, const float* sideRight);
     void getCrossoverFreqs (float& f1, float& f2) const;
-    void prepareFirBank (int bank, float f1, float f2);
+    void prepareFirBank (int bank, float f1, float f2, int slope);
     void finishFirTransition() noexcept;
 
     struct BandParams
@@ -226,6 +235,7 @@ private:
     std::atomic<float>* pMode;  std::atomic<float>* pXLow; std::atomic<float>* pXHigh;
     std::atomic<float>* pMS;    std::atomic<float>* pAuto; std::atomic<float>* pClip; std::atomic<float>* pDelta;
     std::atomic<float>* pGuard;
+    std::atomic<float>* pAdaptiveGuard;
     std::atomic<float>* pLimitUp;
     std::atomic<float>* pMaxUp;
     std::atomic<float>* pNoiseFloor;
@@ -241,6 +251,16 @@ private:
     std::atomic<float>* pLegacydelta;
     std::atomic<float>* pStereolink;
     std::atomic<float>* pClipRate;
+    std::atomic<float>* pClipCurve;
+    juce::SmoothedValue<float> hardClipBlend, saturationBlend;
+    std::atomic<float>* pDynamicsLookahead;
+    otter::SimpleDelay dynamicsDelays[otter::numBands];
+    juce::AudioBuffer<float> lookaheadDetector[otter::numBands];
+    bool dynamicsLookaheadActive = false;
+    std::atomic<float>* pCleanSplit;
+    std::atomic<float>* pFirSlope;
+    std::atomic<float>* pOutputLimitMode;
+    std::atomic<float>* pOutputLimitCeiling;
     std::atomic<float>* pAdaptiveRelease;
     std::atomic<float>* pSubAmount;
     std::atomic<float>* pSubFrequency;
@@ -273,6 +293,10 @@ private:
 
     // Classic crossover
     juce::dsp::LinkwitzRileyFilter<float> lr1, lr2, ap2, dryAp1, dryAp2;
+    otter::CleanSplit cleanCrossover;
+    juce::SmoothedValue<float> cleanRamp;
+    otter::SimpleDelay cleanBlendDelay;
+    std::vector<float> cleanBlendForDry;
 
     otter::SimpleDelay dryDelay, wetDelay, rawDelay;
     otter::Protection protection[otter::numBands];
@@ -298,7 +322,9 @@ private:
     int maxBlock = 512;
     int lastMode = -1, lastClipRate = -1;
     otter::Clipper clipper;
-    std::atomic<int> activeClipRate { 0 };
+    otter::OutputLimiter outputLimiter;
+    int lastLimitMode = -1;
+    std::atomic<int> activeOutputConfig { 0 }; // clip rate bits 0–1, limiter bits 2–3, dynamics lookahead bit 4
     float msDry = 0.0f, msOut = 0.0f, autoCoef = 0.0f;
 
     void setParam (const juce::String& id, float value);
@@ -311,6 +337,7 @@ private:
 
     juce::CriticalSection designLock;
     float loadedF1 = -1.0f, loadedF2 = -1.0f;
+    int loadedFirSlope = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OTTerProcessor)
 };

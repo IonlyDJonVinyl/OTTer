@@ -157,6 +157,17 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
     layout.add (dB (pid::sideTrim, "Side Trim", -12.0f, 12.0f, 0.0f));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::externalSidechain, 3 },
                     "External Sidechain", false));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::outputLimitMode, 3 },
+                    "Output Limiter", StringArray { "Off", "Instant", "3 ms Lookahead" }, OutputLimiter::off));
+    layout.add (dB (pid::outputLimitCeiling, "Limiter Ceiling", -12.0f, 0.0f, -1.0f));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::firSlope, 4 },
+                    "FIR Transition", StringArray { "Original", "Narrow", "Wide" }, 0));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::cleanSplit, 4 }, "Clean Split", false));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::dynamicsLookahead, 3 },
+                    "Dynamics Lookahead", false));
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::clipCurve, 3 },
+                    "Clip Curve", StringArray { "Soft", "Hard", "Saturation" }, 0));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::adaptiveGuard, 3 }, "Adaptive Noise Guard", false));
     return layout;
 }
 
@@ -184,6 +195,7 @@ OTTerProcessor::OTTerProcessor()
     pClip  = apvts.getRawParameterValue (pid::clip);
     pDelta = apvts.getRawParameterValue (pid::delta);
     pGuard = apvts.getRawParameterValue (pid::guard);
+    pAdaptiveGuard = apvts.getRawParameterValue (pid::adaptiveGuard);
     pLimitUp = apvts.getRawParameterValue (pid::limitUp);
     pMaxUp = apvts.getRawParameterValue (pid::maxUp);
     pNoiseFloor = apvts.getRawParameterValue (pid::noiseFloor);
@@ -199,6 +211,12 @@ OTTerProcessor::OTTerProcessor()
     pLegacydelta = apvts.getRawParameterValue (pid::legacydelta);
     pStereolink = apvts.getRawParameterValue (pid::stereolink);
     pClipRate = apvts.getRawParameterValue (pid::clipRate);
+    pClipCurve = apvts.getRawParameterValue (pid::clipCurve);
+    pDynamicsLookahead = apvts.getRawParameterValue (pid::dynamicsLookahead);
+    pCleanSplit = apvts.getRawParameterValue (pid::cleanSplit);
+    pFirSlope = apvts.getRawParameterValue (pid::firSlope);
+    pOutputLimitMode = apvts.getRawParameterValue (pid::outputLimitMode);
+    pOutputLimitCeiling = apvts.getRawParameterValue (pid::outputLimitCeiling);
     pAdaptiveRelease = apvts.getRawParameterValue (pid::adaptiveRelease);
     pSubAmount = apvts.getRawParameterValue (pid::subAmount);
     pSubFrequency = apvts.getRawParameterValue (pid::subFrequency);
@@ -270,7 +288,8 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
         retiringFirBank = -1;
 
         getCrossoverFreqs (loadedF1, loadedF2);
-        prepareFirBank (activeFirBank, loadedF1, loadedF2);
+        loadedFirSlope = jlimit (0, 2, (int) pFirSlope->load());
+        prepareFirBank (activeFirBank, loadedF1, loadedF2, loadedFirSlope);
         freeFirBank.store (1, std::memory_order_release);
     }
 
@@ -283,16 +302,36 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     ap2.prepare (spec);
     dryAp1.prepare (spec);
     dryAp2.prepare (spec);
+    float cleanLow, cleanHigh;
+    getCrossoverFreqs (cleanLow, cleanHigh);
+    cleanCrossover.prepare (sr, cleanLow, cleanHigh);
+    cleanRamp.reset (sr, 0.05);
+    cleanRamp.setCurrentAndTargetValue (0.0f);
+    const int dynamicsDelay = jmax (1, roundToInt (0.003 * sr));
+    cleanBlendDelay.prepare (Clipper::latency + dynamicsDelay);
+    cleanBlendForDry.resize ((size_t) maxBlock);
 
     const int maxDelay = (tapsForMode (linearHQ, sr) - 1) / 2 + 1;
-    dryDelay.prepare (maxDelay);
+    dryDelay.prepare (maxDelay + dynamicsDelay);
     wetDelay.prepare (maxDelay);
     externalSidechain.prepare (spec, maxDelay,
                                getChannelCountOfBus (true, 1) != 0 && pExternalSidechain->load() > 0.5f
                                && (int) pEngine->load() == ottModel);
-    rawDelay.prepare (maxDelay + Clipper::latency);
+    rawDelay.prepare (maxDelay + Clipper::latency + dynamicsDelay);
+    for (int b = 0; b < numBands; ++b)
+    {
+        dynamicsDelays[b].prepare (dynamicsDelay);
+        dynamicsDelays[b].setDelay (dynamicsDelay);
+        lookaheadDetector[b].setSize (2, maxBlock);
+    }
+    dynamicsLookaheadActive = false;
     clipper.prepare();
-    lastClipRate = -1;
+    hardClipBlend.reset (sr, 0.02);
+    saturationBlend.reset (sr, 0.02);
+    hardClipBlend.setCurrentAndTargetValue (pClipCurve->load() == 1.0f ? 1.0f : 0.0f);
+    saturationBlend.setCurrentAndTargetValue (pClipCurve->load() == 2.0f ? 1.0f : 0.0f);
+    outputLimiter.prepare (sr);
+    lastClipRate = lastLimitMode = -1;
     rawBuf.setSize (2, maxBlock);
     stereoLinkBuffer.resize ((size_t) maxBlock);
     stereoLinkSm.reset (sr, 0.02);
@@ -380,6 +419,7 @@ void OTTerProcessor::updateProtection (bool snap)
         set (v.punch, pPunch->load() * 0.01f);
         v.threshold = std::pow (10.0f, pOnset->load() * 0.1f);
         v.release = otter::ottmodel::coef (0.001 * pRecovery->load(), sr);
+        set (v.adaptiveGuard, pGuard->load() > 0.5f ? pAdaptiveGuard->load() : 0.0f);
         set (v.guard, pGuard->load());
         set (v.floorDb, pNoiseFloor->load());
         set (v.rangeDb, pNoiseRange->load());
@@ -467,6 +507,11 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
 
             float det, pk;
             s[b].coupling = msMode ? nullptr : stereoLinks + off;
+            if (dynamicsLookaheadActive)
+            {
+                s[b].lookaheadL = lookaheadDetector[b].getReadPointer (0, off);
+                s[b].lookaheadR = lookaheadDetector[b].getReadPointer (1, off);
+            }
             if (sidechainPreparedThisChunk)
             {
                 s[b].sideLeft = externalSidechain.getBand (b, 0, off);
@@ -486,15 +531,18 @@ void OTTerProcessor::getCrossoverFreqs (float& f1, float& f2) const
     f1 = jlimit (20.0f, f2 / 1.5f, pXLow->load());
 }
 
-void OTTerProcessor::prepareFirBank (int bank, float f1, float f2)
+void OTTerProcessor::prepareFirBank (int bank, float f1, float f2, int slope)
 {
     using namespace otter;
+    // At fixed tap count, Kaiser beta trades transition width for
+    // stopband rejection. The original beta and tap counts are unchanged.
+    constexpr double beta[] { 8.0, 4.5, 11.0 };
     for (int m = 0; m < 2; ++m)
     {
         const int N = tapsForMode (m, sr);
         const int M = (N - 1) / 2;
-        const auto lp1 = designLowpass (sr, f1, N);
-        const auto lp2 = designLowpass (sr, f2, N);
+        const auto lp1 = designLowpass (sr, f1, N, beta[slope]);
+        const auto lp2 = designLowpass (sr, f2, N, beta[slope]);
 
         AudioBuffer<float> lo (1, N), hi (1, N);
         for (int n = 0; n < N; ++n)
@@ -513,16 +561,18 @@ void OTTerProcessor::rebuildCrossoverNow()
     const ScopedLock sl (designLock);
     float f1, f2;
     getCrossoverFreqs (f1, f2);
-    if (std::abs (f1 - loadedF1) <= 0.05f && std::abs (f2 - loadedF2) <= 0.05f)
+    const int slope = jlimit (0, 2, (int) pFirSlope->load());
+    if (slope == loadedFirSlope && std::abs (f1 - loadedF1) <= 0.05f && std::abs (f2 - loadedF2) <= 0.05f)
         return;
 
     const int bank = freeFirBank.exchange (-1, std::memory_order_acquire);
     if (bank < 0)
         return; // The next timer tick will try the latest settings.
 
-    prepareFirBank (bank, f1, f2);
+    prepareFirBank (bank, f1, f2, slope);
     loadedF1 = f1;
     loadedF2 = f2;
+    loadedFirSlope = slope;
     pendingFirBank.store (bank, std::memory_order_release);
 }
 
@@ -537,11 +587,15 @@ void OTTerProcessor::updateReportedLatency()
     const ScopedLock sl (designLock);
     const int mode = jlimit (0, 2, (int) pMode->load());
     const int rate = jlimit (0, 3, (int) pClipRate->load());
+    const int limiting = jlimit (0, 2, (int) pOutputLimitMode->load());
+    const bool ahead = pDynamicsLookahead->load() > 0.5f;
     const int lat = (mode == otter::classic ? 0 : (otter::tapsForMode (mode, sr) - 1) / 2)
-                  + (rate > 0 ? otter::Clipper::latency : 0);
+                  + (rate > 0 ? otter::Clipper::latency : 0)
+                  + (limiting == otter::OutputLimiter::lookahead ? otter::OutputLimiter::delaySamples (sr) : 0)
+                  + (ahead ? jmax (1, roundToInt (0.003 * sr)) : 0);
     if (lat != getLatencySamples())
         setLatencySamples (lat);
-    activeClipRate.store (rate, std::memory_order_release);
+    activeOutputConfig.store (rate | (limiting << 2) | (ahead ? 16 : 0), std::memory_order_release);
 }
 
 void OTTerProcessor::timerCallback()
@@ -831,6 +885,8 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         }
         lr1.reset(); lr2.reset(); ap2.reset();
         dryAp1.reset(); dryAp2.reset();
+        cleanCrossover.reset();
+        cleanRamp.setCurrentAndTargetValue (pCleanSplit->load() > 0.5f ? 1.0f : 0.0f);
         const int D = mode == classic ? 0 : (tapsForMode (mode, sr) - 1) / 2;
         dryDelay.reset(); wetDelay.reset();
         dryDelay.setDelay (D); wetDelay.setDelay (D);
@@ -839,11 +895,34 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
     }
 
     // Only switch rate once the control thread has updated host compensation.
-    const int clipRate = activeClipRate.load (std::memory_order_acquire);
-    if (modeChanged || clipRate != lastClipRate)
+    const int outputConfig = activeOutputConfig.load (std::memory_order_acquire);
+    const int clipRate = outputConfig & 3;
+    const auto limitMode = (OutputLimiter::Mode) ((outputConfig >> 2) & 3);
+    const bool ahead = (outputConfig & 16) != 0;
+    const bool aheadChanged = ahead != dynamicsLookaheadActive;
+    if (modeChanged || clipRate != lastClipRate || limitMode != lastLimitMode || aheadChanged)
     {
-        if (modeChanged || lastClipRate <= 0 || clipRate == 0) clipper.reset();
+        outputLimiter.reset();
+        lastLimitMode = limitMode;
+    }
+    const float limitCeiling = limitMode != OutputLimiter::off
+                             ? Decibels::decibelsToGain (pOutputLimitCeiling->load()) : 1.0f;
+    if (modeChanged || aheadChanged)
+    {
+        for (auto& delay : dynamicsDelays) delay.reset();
+        dryDelay.reset();
+        rawDelay.reset();
+        dynamicsLookaheadActive = ahead;
+    }
+    const int aheadSamples = ahead ? dynamicsDelays[0].getDelay() : 0;
+    if (modeChanged || clipRate != lastClipRate || aheadChanged)
+    {
+        if (modeChanged || lastClipRate <= 0 || clipRate == 0 || aheadChanged) clipper.reset();
+        // Keep the FIR wet crossover delay separate from dynamics lookahead.
+        dryDelay.setDelay (wetDelay.getDelay() + aheadSamples);
         rawDelay.setDelay (dryDelay.getDelay() + (clipRate > 0 ? Clipper::latency : 0));
+        cleanBlendDelay.reset();
+        cleanBlendDelay.setDelay ((clipRate > 0 ? Clipper::latency : 0) + aheadSamples);
         lastClipRate = clipRate;
     }
 
@@ -895,16 +974,27 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         dryAp1.setCutoffFrequency (f1);
         dryAp2.setCutoffFrequency (f2);
 
-        for (int c = 0; c < 2; ++c)
-            for (int i = 0; i < n; ++i)
+        cleanCrossover.setCutoffs (f1, f2);
+        cleanCrossover.setMidSide (msMode);
+        cleanRamp.setTargetValue (pCleanSplit->load() > 0.5f ? 1.0f : 0.0f);
+        for (int i = 0; i < n; ++i)
+        {
+            cleanCrossover.advance();
+            const float blend = cleanRamp.getNextValue();
+            cleanBlendForDry[(size_t) i] = cleanBlendDelay.getDelay() > 0 ? cleanBlendDelay.process (0, blend) : blend;
+            for (int c = 0; c < 2; ++c)
             {
+                const float input = wet[c][i];
                 float lo, hi, mid, top;
-                lr1.processSample (c, wet[c][i], lo, hi);
-                band[0][c][i] = ap2.processSample (c, lo);
+                lr1.processSample (c, input, lo, hi);
+                const float classicLow = ap2.processSample (c, lo);
                 lr2.processSample (c, hi, mid, top);
-                band[1][c][i] = mid;
-                band[2][c][i] = top;
+                const auto clean = cleanCrossover.process (c, input);
+                band[0][c][i] = blendAudio (classicLow, clean.low, blend);
+                band[1][c][i] = blendAudio (mid, clean.mid, blend);
+                band[2][c][i] = blendAudio (top, clean.high, blend);
             }
+        }
     }
     else
     {
@@ -942,6 +1032,22 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
                 band[1][c][i] = wetDelay.process (c, wet[c][i]) - band[0][c][i] - band[2][c][i];
     }
 
+    if (ahead)
+    {
+        // Keep the current crossover output for detection, while the actual
+        // signal, including any Sub Protect contribution, uses delayed audio.
+        for (int b = 0; b < numBands; ++b)
+            for (int c = 0; c < 2; ++c)
+            {
+                auto* detector = lookaheadDetector[b].getWritePointer (c);
+                for (int i = 0; i < n; ++i)
+                {
+                    const float x = band[b][c][i];
+                    detector[i] = x;
+                    band[b][c][i] = dynamicsDelays[b].process (c, x);
+                }
+            }
+    }
     stereoLinkSm.setTargetValue (pStereolink->load() * 0.01f);
     auto* stereoLinks = stereoLinkBuffer.data();
     for (int i = 0; i < n; ++i)
@@ -994,6 +1100,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         {
             storeMax (meters.bandUp[b], up[b]);
             storeMax (meters.bandDown[b], down[b]);
+            protection[b].observeFloor (det[b], n);
             storeMax (meters.bandDet[b], det[b]);
             storeMax (meters.bandOut[b], Decibels::gainToDecibels (pk[b], -120.0f));
         }
@@ -1025,6 +1132,11 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
             for (int off = 0; off < n; off += 32)
             {
                 s.coupling = msMode ? nullptr : stereoLinks + off;
+                if (dynamicsLookaheadActive)
+                {
+                    s.lookaheadL = lookaheadDetector[b].getReadPointer (0, off);
+                    s.lookaheadR = lookaheadDetector[b].getReadPointer (1, off);
+                }
                 const int count = jmin (32, n - off);
                 s.shape = bandShapes[b].skip (count);
                 auto& control = bandControl[b];
@@ -1038,6 +1150,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
             }
             storeMax (meters.bandUp[b], up);
             storeMax (meters.bandDown[b], down);
+            protection[b].observeFloor (det, n);
             storeMax (meters.bandDet[b], det);
             storeMax (meters.bandOut[b], Decibels::gainToDecibels (outPk, -120.0f));
         }
@@ -1057,6 +1170,9 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         auditionInputPower = auditionOutputPower = 0.0f;
     const bool autoOn  = pAuto->load() > 0.5f && ! legacyDelta;
     const bool clipOn  = pClip->load() > 0.5f;
+    const auto clipCurve = (int) pClipCurve->load();
+    hardClipBlend.setTargetValue (clipCurve == 1 ? 1.0f : 0.0f);
+    saturationBlend.setTargetValue (clipCurve == 2 ? 1.0f : 0.0f);
     mixSm.setTargetValue (pMix->load() * 0.01f);
     phaseMatchSm.setTargetValue (pPhasematch->load() > 0.5f ? 1.0f : 0.0f);
 
@@ -1130,16 +1246,27 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         const float g = autoSm.getNextValue() * outSm.getNextValue();
         ol *= g;
         orr *= g;
-        ol = clipper.process (0, ol, clipRate, clipOn);
-        orr = clipper.process (1, orr, clipRate, clipOn);
+        const float hard = hardClipBlend.getNextValue();
+        const float saturation = saturationBlend.getNextValue();
+        ol = clipper.process (0, ol, clipRate, clipOn, hard, saturation);
+        orr = clipper.process (1, orr, clipRate, clipOn, hard, saturation);
 
         const float phaseMatch = phaseMatchSm.getNextValue();
         const float rawL = raw[0][i], rawR = raw[1][i];
-        const float matchedL = mode == classic ? dryAp2.processSample (0, dryAp1.processSample (0, rawL)) : rawL;
-        const float matchedR = mode == classic ? dryAp2.processSample (1, dryAp1.processSample (1, rawR)) : rawR;
+        float matchedL = rawL, matchedR = rawR;
+        if (mode == classic)
+        {
+            const float blend = cleanBlendForDry[(size_t) i];
+            matchedL = blendAudio (dryAp2.processSample (0, dryAp1.processSample (0, rawL)), rawL, blend);
+            matchedR = blendAudio (dryAp2.processSample (1, dryAp1.processSample (1, rawR)), rawR, blend);
+        }
         const float mixDryL = blendAudio (rawL, matchedL, phaseMatch);
         const float mixDryR = blendAudio (rawR, matchedR, phaseMatch);
         const float mix = mixSm.getNextValue();
+        const bool limitDeltaReference = limitMode != OutputLimiter::off && deltaOn && ! legacyDelta;
+        // Delta also includes the change that the limiter makes to the normal mix.
+        const float programL = limitDeltaReference ? blendAudio (mixDryL, ol, mix) : 0.0f;
+        const float programR = limitDeltaReference ? blendAudio (mixDryR, orr, mix) : 0.0f;
         if (deltaOn)
         {
             // The common parallel-dry portion cancels. The remaining reference
@@ -1160,9 +1287,21 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
 
         if (applyAudition && ! deltaOn)
             matchAuditionSample (ol, orr, rawL, rawR, measureAudition && (bypass < 1.0f || holdDry));
+        float bypassL = rawL, bypassR = rawR;
+        if (limitMode != OutputLimiter::off)
+        {
+            const auto limited = outputLimiter.process ({ limitDeltaReference ? programL : ol,
+                                                          limitDeltaReference ? programR : orr,
+                                                          ol, orr, rawL, rawR, mix > 0.0f && ! legacyDelta,
+                                                          limitDeltaReference }, limitCeiling, limitMode);
+            ol = limited.monitorL;
+            orr = limited.monitorR;
+            bypassL = limited.dryL;
+            bypassR = limited.dryR;
+        }
         const float bypassValue = bypassSm.getNextValue();
-        ol = blendAudio (ol, rawL, bypassValue);
-        orr = blendAudio (orr, rawR, bypassValue);
+        ol = blendAudio (ol, bypassL, bypassValue);
+        orr = blendAudio (orr, bypassR, bypassValue);
 
         outPk = jmax (outPk, std::abs (ol), std::abs (orr));
         io[0][i] = ol;

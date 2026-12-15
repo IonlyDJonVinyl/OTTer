@@ -35,9 +35,20 @@ public:
 
     void reset() noexcept { channels[0] = channels[1] = {}; }
 
-    float process (int ch, float x, int choice, bool enabled) noexcept
+    static float shape (float x, float hard, float saturation) noexcept
     {
-        if (choice == 0) return enabled ? softClip (x) : x;
+        if (hard == 1.0f) return std::clamp (x, -1.0f, 1.0f);
+        if (saturation == 1.0f) return std::tanh (x);
+        const float soft = softClip (x);
+        if (hard == 0.0f && saturation == 0.0f) return soft;
+        const float a = hard > 0.0f ? hard * (std::clamp (x, -1.0f, 1.0f) - soft) : 0.0f;
+        const float b = saturation > 0.0f ? saturation * (std::tanh (x) - soft) : 0.0f;
+        return soft + a + b;
+    }
+
+    float process (int ch, float x, int choice, bool enabled, float hard = 0.0f, float saturation = 0.0f) noexcept
+    {
+        if (choice == 0) return enabled ? shape (x, hard, saturation) : x;
         auto& state = channels[ch];
         auto& input = state.history;
         auto& result = state.accumulated;
@@ -54,7 +65,7 @@ public:
                 const auto& taps = bank[choice - 1][p];
                 float interpolated = 0;
                 for (size_t i = 0; i <= latency; ++i) interpolated += input[i] * taps[i];
-                const float residual = (softClip (interpolated) - interpolated) / (float) ratio;
+                const float residual = (shape (interpolated, hard, saturation) - interpolated) / (float) ratio;
                 if (residual != 0)
                     for (size_t i = 0; i <= latency; ++i) result[i] += residual * taps[latency - i];
             }

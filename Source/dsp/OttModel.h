@@ -105,6 +105,8 @@ struct Band
         float makeupDb = 0.0f;
         float ca = 0.0f, cr = 0.0f;      // attack / release coefficients
         float gain = 1.0f;               // linear band output gain
+        const float* lookaheadL = nullptr;
+        const float* lookaheadR = nullptr;
         const float* coupling = nullptr;    // optional per-sample L/R link ramp
         bool linked = true;              // stereo: one envelope on (L^2 + R^2) / 2
         ModelDetection::Mode detectorMode = ModelDetection::model;
@@ -161,7 +163,9 @@ struct Band
             const bool linked = link >= 1.0f;
             if (s.protection != nullptr) s.protection->advance();
             if (s.subProtect != nullptr) s.subProtect->advance();
-            float powerL = L[i] * L[i], powerR = R[i] * R[i];
+            const float keyL = s.lookaheadL != nullptr ? s.lookaheadL[i] : L[i];
+            const float keyR = s.lookaheadR != nullptr ? s.lookaheadR[i] : R[i];
+            float powerL = keyL * keyL, powerR = keyR * keyR;
             if (s.sideBlend != nullptr && s.sideBlend[i] > 0.0f)
             {
                 const float key = s.sideBlend[i];

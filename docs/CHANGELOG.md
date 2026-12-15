@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Added bounded Adaptive Noise Guard, Hard and Saturation output curves, and grouped Nerd Zone pages.
+- Added opt-in 3 ms dynamics lookahead. It advances band detection relative to audio and tracks latency in Mix, Delta and bypass.
+- Added an optional Clean split for Classic. It uses two complementary first-order filters and morphs both the wet crossover and its dry reference over 50 ms without changing crossover latency.
+- Added an optional stereo-linked output limiter with a sample ceiling and Instant or 3 ms Lookahead. The limiter defaults to Off and preserves aligned Mix 0%, host bypass and internal bypass.
 - Added an optional mono or stereo detector sidechain to the OTT Model. The host aux bus defaults disabled, and unconnected or disabled buses preserve the internal detector.
 - Added live host and signal diagnostics to the Nerd Zone Lab.
 - Added Classic, Clean, Punchy and Absolutely Cooked dynamics starting points plus three factory presets. Characters preserve crossover, Mix and output routing.
