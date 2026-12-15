@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added an OTT Model Detection page with per-band Model, Peak, RMS and Hybrid selection and optional program-dependent Adaptive Release. The Time control still determines the nominal release. Legacy (v1.0) retains its own detector and timing.
 - Added Sub Protect in the Nerd Zone. Apply less dynamics and makeup to the lowest part of LOW, with at most 9 dB of steady downward-gain restoration and no added latency. Defaults to 0%.
 - Added opt-in --bench for whole-processor callback timing and separate FIR control rebuild timing. Hardware timing stays outside CI pass criteria.
 - Optional 2x, 4x and 8x output clipping with aligned Mix, Delta and bypass. The 1x default preserves the original soft clipper and latency. Higher rates reserve 32 samples even when Clip is off.

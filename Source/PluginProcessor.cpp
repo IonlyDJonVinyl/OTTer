@@ -142,6 +142,10 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
                     "Clip Oversampling", StringArray { "1x", "2x", "4x", "8x" }, 0));
     layout.add (pct (pid::subAmount, "Sub Protect", 0.0f));
     layout.add (skewed (pid::subFrequency, "Sub Protect Frequency", 20.0f, 100.0f, 55.0f, 55.0f, "Hz"));
+    layout.add (pct (pid::adaptiveRelease, "Adaptive Release", 0.0f));
+    for (int b = 0; b < numBands; ++b)
+        layout.add (std::make_unique<AudioParameterChoice> (ParameterID { bandId (b, pid::detector), 3 },
+                        String (bandNames[b]) + " Detector", StringArray { "Model", "Peak", "RMS", "Hybrid" }, 0));
     return layout;
 }
 
@@ -183,6 +187,7 @@ OTTerProcessor::OTTerProcessor()
     pLegacydelta = apvts.getRawParameterValue (pid::legacydelta);
     pStereolink = apvts.getRawParameterValue (pid::stereolink);
     pClipRate = apvts.getRawParameterValue (pid::clipRate);
+    pAdaptiveRelease = apvts.getRawParameterValue (pid::adaptiveRelease);
     pSubAmount = apvts.getRawParameterValue (pid::subAmount);
     pSubFrequency = apvts.getRawParameterValue (pid::subFrequency);
     pEngine = apvts.getRawParameterValue (pid::engine);
@@ -199,6 +204,7 @@ OTTerProcessor::OTTerProcessor()
         p.gain    = apvts.getRawParameterValue (bandId (b, pid::gain));
         p.solo    = apvts.getRawParameterValue (bandId (b, pid::solo));
         p.depth = apvts.getRawParameterValue (bandId (b, pid::bandDepth));
+        p.detector = apvts.getRawParameterValue (bandId (b, pid::detector));
         p.dynBypass = apvts.getRawParameterValue (bandId (b, pid::dynBypass));
         p.upBypass = apvts.getRawParameterValue (bandId (b, pid::upBypass));
         p.downBypass = apvts.getRawParameterValue (bandId (b, pid::downBypass));
@@ -277,7 +283,11 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     updateProtection (true);
     subProtect.prepare (sr, pSubAmount->load() * 0.01f, pSubFrequency->load());
     for (auto& c : comps) c.reset();
-    for (auto& c : modelBands) c.reset();
+    for (auto& c : modelBands)
+    {
+        c.prepareDetection (sr);
+        c.reset();
+    }
     for (auto& m : modelSm)
         for (auto* v : { &m.tu, &m.td, &m.up, &m.down, &m.gainDb })
             v->reset (sr, 0.02);
@@ -367,6 +377,7 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
     modelDown.setTargetValue (pDown->load() * 0.01f);
 
     const float tp = timePercent (pTime->load());
+    const float adaptiveAmount = pAdaptiveRelease->load() * 0.01f;
     om::Band::Settings s[numBands];
     for (int b = 0; b < numBands; ++b)
     {
@@ -384,6 +395,8 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
         s[b].subProtect = b == 0 && subProtectActive ? &subProtect : nullptr;
         s[b].ca = om::coef (att, sr);
         s[b].cr = om::coef (rel, sr);
+        s[b].detectorMode = static_cast<om::ModelDetection::Mode> ((int) p.detector->load());
+        s[b].adaptiveAmount = adaptiveAmount;
         s[b].linked = ! msMode;
         detDb[b] = -200.0f;
         outPk[b] = 0.0f;

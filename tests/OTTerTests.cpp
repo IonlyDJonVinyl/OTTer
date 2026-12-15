@@ -1021,12 +1021,13 @@ static void parameterOrderChecks()
     const int priorParameterCount = ids.size();
     ids.add ("subamount");
     ids.add ("subfrequency");
+    ids.addArray ({ "adaptiveRelease", "low_detector", "mid_detector", "high_detector" });
     for (int i = 0; i < ids.size(); ++i)
     {
         const auto* param = p.apvts.getParameter (ids[i]);
         ordered = ordered && param != nullptr && param->getParameterIndex() == i;
     }
-    check (ordered && priorParameterCount == 69, "Sub Protect is appended after the existing parameter IDs",
+    check (ordered && priorParameterCount == 69, "Sub Protect and Detection follow the existing parameter IDs",
            String (priorParameterCount) + " original controls");
 }
 
@@ -1194,6 +1195,128 @@ static void subProtectChecks()
         check (aligned, "Sub Protect preserves alignment of Original Dry and both bypass paths",
                "mode " + String (mode) + " including host bypass with clip oversampling");
     }
+}
+
+static void modelDetectionChecks()
+{
+    using Detection = ottmodel::ModelDetection;
+
+    auto decay = [] (double rate, double eventSeconds, float adaptive)
+    {
+        ottmodel::Band band;
+        band.prepareDetection (rate);
+        ottmodel::Band::Settings settings;
+        settings.ca = ottmodel::coef (0.0062, rate);
+        settings.cr = ottmodel::coef (0.0309, rate);
+        settings.adaptiveAmount = adaptive;
+        auto feed = [&] (float sample)
+        {
+            float left = sample, right = sample, detector = 0.0f, peak = 0.0f;
+            band.process (0, &left, &right, 1, settings, detector, peak);
+        };
+        for (int i = 0; i < (int) (rate * eventSeconds); ++i) feed (0.16f);
+        const float target = band.linkedEnv * 0.01f;
+        int samples = 0;
+        while (band.linkedEnv > target && samples < (int) rate)
+        {
+            feed (0.0f);
+            ++samples;
+        }
+        return 1000.0 * samples / rate;
+    };
+
+    double priorShort = 0.0, priorLong = 0.0;
+    for (double rate : { 48000.0, 96000.0 })
+    {
+        const double fixed = decay (rate, 0.70, 0.0f);
+        const double shortEvent = decay (rate, 0.015, 1.0f);
+        const double longEvent = decay (rate, 0.70, 1.0f);
+        check (shortEvent > 0.0 && shortEvent < 0.75 * fixed && longEvent > 1.75 * fixed
+                   && (priorShort == 0.0 || (std::abs (priorShort - shortEvent) < 0.1
+                                              && std::abs (priorLong - longEvent) < 0.1)),
+               "adaptive release reaches -20 dB sooner after a burst and later after sustained power",
+               String (rate, 0) + " Hz, fixed " + String (fixed, 2) + " ms, 15 ms event "
+                   + String (shortEvent, 2) + " ms, 700 ms event " + String (longEvent, 2) + " ms");
+        priorShort = shortEvent;
+        priorLong = longEvent;
+    }
+
+    auto lowRipple = [] (float adaptive)
+    {
+        constexpr double rate = 48000.0;
+        ottmodel::Band band;
+        band.prepareDetection (rate);
+        ottmodel::Band::Settings settings;
+        settings.ca = ottmodel::coef (0.0062, rate);
+        settings.cr = ottmodel::coef (0.0309, rate);
+        settings.adaptiveAmount = adaptive;
+        float lowGain = 100.0f, highGain = -100.0f;
+        for (int i = 0; i < 48000; ++i)
+        {
+            const float input = 0.16f * (float) std::sin (i * MathConstants<double>::twoPi * 35.0 / rate);
+            float left = input, right = input, detector = 0.0f, peak = 0.0f;
+            band.process (0, &left, &right, 1, settings, detector, peak);
+            if (i > 36000 && std::abs (input) > 0.04f)
+            {
+                const float gain = Decibels::gainToDecibels (std::abs (left / input));
+                lowGain = std::min (lowGain, gain);
+                highGain = std::max (highGain, gain);
+            }
+        }
+        return highGain - lowGain;
+    };
+    const float fixedRipple = lowRipple (0.0f), adaptiveRipple = lowRipple (1.0f);
+    check (fixedRipple > 0.0f && adaptiveRipple < fixedRipple * 0.75f,
+           "adaptive release reduces steady 35 Hz gain ripple", String (fixedRipple, 3) + " / "
+               + String (adaptiveRipple, 3) + " dB peak to peak (fixed / adaptive)");
+
+    constexpr double rate = 48000.0;
+    constexpr int length = 24000;
+    const auto input = sine (length, rate, 470.0, 0.14f);
+    auto render = [&] (int detector, int settingBand, int engine, float adaptive)
+    {
+        OTTerProcessor p;
+        setP (p, pid::mode, (float) classic);
+        setP (p, pid::engine, (float) engine);
+        setP (p, bandId (1, pid::solo), 1.0f);
+        setP (p, bandId (settingBand, pid::detector), (float) detector);
+        setP (p, pid::adaptiveRelease, adaptive);
+        p.prepareToPlay (rate, 173);
+        return run (p, input, 173);
+    };
+    const auto modelAudio = render (Detection::model, 1, ottModel, 0.0f);
+    const auto peakAudio = render (Detection::peak, 1, ottModel, 0.0f);
+    const auto rmsAudio = render (Detection::rms, 1, ottModel, 0.0f);
+    const auto hybridAudio = render (Detection::hybrid, 1, ottModel, 0.0f);
+    const auto level = [length] (const AudioBuffer<float>& audio) { return rmsDb (audio, length / 2, length / 2); };
+    check (level (peakAudio) + 0.05f < level (hybridAudio) && level (hybridAudio) + 0.05f < level (rmsAudio),
+           "Peak, Hybrid and RMS produce ordered gains on a steady MID sine",
+           "Model " + String (level (modelAudio), 3) + ", Peak " + String (level (peakAudio), 3)
+               + ", RMS " + String (level (rmsAudio), 3) + ", Hybrid " + String (level (hybridAudio), 3) + " dBFS");
+    check (bitwiseEqual (modelAudio, render (Detection::peak, 0, ottModel, 0.0f))
+               && bitwiseEqual (render (Detection::model, 1, legacyV1, 0.0f),
+                                render (Detection::hybrid, 1, legacyV1, 100.0f)),
+           "detector selection stays per band and the Legacy engine ignores Detection",
+           "MID solo, non-soloed detector changes do not affect MID");
+
+    OTTerProcessor p;
+    auto oldState = p.apvts.copyState();
+    oldState.removeChild (oldState.getChildWithProperty ("id", pid::adaptiveRelease), nullptr);
+    for (int b = 0; b < numBands; ++b)
+        oldState.removeChild (oldState.getChildWithProperty ("id", bandId (b, pid::detector)), nullptr);
+    MemoryBlock prior, saved;
+    AudioProcessor::copyXmlToBinary (*oldState.createXml(), prior);
+    setP (p, pid::adaptiveRelease, 49.0f);
+    const auto midDetector = bandId (1, pid::detector);
+    setP (p, midDetector, (float) Detection::hybrid);
+    p.getStateInformation (saved);
+    p.setStateInformation (prior.getData(), (int) prior.getSize());
+    const bool oldDefaults = p.apvts.getRawParameterValue (pid::adaptiveRelease)->load() == 0.0f
+                          && p.apvts.getRawParameterValue (midDetector)->load() == (float) Detection::model;
+    p.setStateInformation (saved.getData(), (int) saved.getSize());
+    check (oldDefaults && std::abs (p.apvts.getRawParameterValue (pid::adaptiveRelease)->load() - 49.0f) < 0.01f
+               && p.apvts.getRawParameterValue (midDetector)->load() == (float) Detection::hybrid,
+           "Detection automation recalls saved values and defaults omitted parameters", "Model and 0% in older state");
 }
 
 static void peakReadoutChecks()
@@ -2109,6 +2232,7 @@ int main (int argc, char** argv)
     peakReadoutChecks();
     parameterOrderChecks();
     subProtectChecks();
+    modelDetectionChecks();
     bandBranchesChecks();
     bandControlsChecks();
     stereoLinkChecks();

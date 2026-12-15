@@ -81,6 +81,33 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     clipRate.setBounds (14, 550, 288, 32);
     clipRateAttachment = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (s, pid::clipRate, clipRate);
     addChildComponent (clipRate);
+    page.addItem ("Detection", 6);
+    addValue (6, 250, pid::adaptiveRelease, "Adaptive Release", fmtPct,
+              "OTT Model only. Let isolated hits recover faster and sustained input recover more slowly.");
+    auto* scope = controls.add (new Label ({}, "OTT Model engine only"));
+    scope->getProperties().set ("tab", 6);
+    scope->setBounds (17, 214, 280, 24);
+    scope->setColour (Label::textColourId, col::textDim);
+    addChildComponent (scope);
+    for (int b = 0; b < numBands; ++b)
+    {
+        auto* choices = new ComboBox();
+        controls.add (choices);
+        const int y = layout::rowTop (numBands - 1 - b) + 10;
+        auto* name = new Label ({}, String (bandNames[b]));
+        controls.add (name);
+        name->setFont (font (12.0f, Weight::semibold));
+        name->setBounds (18, y, 85, 30);
+        choices->addItemList ({ "Model", "Peak", "RMS", "Hybrid" }, 1);
+        choices->setBounds (106, y, 192, 30);
+        choices->setTooltip ("Model follows original power. Peak catches transients. RMS smooths power. Hybrid blends peak and RMS.");
+        for (auto* control : { static_cast<Component*> (name), static_cast<Component*> (choices) })
+        {
+            control->getProperties().set ("tab", 6);
+            addChildComponent (control);
+        }
+        detectorAttachments.add (new AudioProcessorValueTreeState::ComboBoxAttachment (s, bandId (b, pid::detector), *choices));
+    }
     refreshReadouts();
     showPage();
 }

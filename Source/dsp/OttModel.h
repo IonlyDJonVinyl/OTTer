@@ -1,5 +1,6 @@
 #pragma once
 #include "Protection.h"
+#include "ModelDetection.h"
 #include "SubProtect.h"
 #include <algorithm>
 #include <cmath>
@@ -104,9 +105,16 @@ struct Band
         float gain = 1.0f;               // linear band output gain
         const float* coupling = nullptr;    // optional per-sample L/R link ramp
         bool linked = true;              // stereo: one envelope on (L^2 + R^2) / 2
+        ModelDetection::Mode detectorMode = ModelDetection::model;
+        float adaptiveAmount = 0.0f;
     };
 
-    void reset() { linkedEnv = env[0] = env[1] = 0.0f; }
+    void prepareDetection (double sampleRate) { detection.prepare (sampleRate); }
+    void reset()
+    {
+        linkedEnv = env[0] = env[1] = 0.0f;
+        detection.reset();
+    }
 
     static float follow (float e, float x2, const Settings& s)
     {
@@ -136,6 +144,7 @@ struct Band
     void process (int k, float* L, float* R, int n, const Settings& s, float& detPeakDb, float& outPeak, float* upMeter = nullptr, float* downMeter = nullptr)
     {
         float det = -200.0f, pk = 0.0f, lvl = 0.0f;
+        const bool enhancedDetection = detection.begin (s.detectorMode, s.adaptiveAmount, linkedEnv, env, s.cr);
         for (int i = 0; i < n; ++i)
         {
             const float link = s.linked ? (s.coupling != nullptr ? s.coupling[i] : 1.0f) : 0.0f;
@@ -144,9 +153,23 @@ struct Band
             if (s.subProtect != nullptr) s.subProtect->advance();
             const float powerL = L[i] * L[i], powerR = R[i] * R[i];
             const float commonPower = 0.5f * (powerL + powerR);
-            linkedEnv = follow (linkedEnv, commonPower, s);
-            env[0] = follow (env[0], powerL, s);
-            env[1] = follow (env[1], powerR, s);
+            if (enhancedDetection)
+            {
+                detection.advance();
+                const auto update = [&] (int channel, float envelope, float power, float peakPower)
+                {
+                    return detection.follow (channel, envelope, power, peakPower, s.ca, s.cr);
+                };
+                linkedEnv = update (0, linkedEnv, commonPower, std::max (powerL, powerR));
+                env[0] = update (1, env[0], powerL, powerL);
+                env[1] = update (2, env[1], powerR, powerR);
+            }
+            else
+            {
+                linkedEnv = follow (linkedEnv, commonPower, s);
+                env[0] = follow (env[0], powerL, s);
+                env[1] = follow (env[1], powerR, s);
+            }
             if (s.protection != nullptr && s.protection->punch.getCurrentValue() > 0.0f)
             {
                 // Keep the remaining transient histories warm while the gain
@@ -186,5 +209,8 @@ struct Band
     }
 
     float linkedEnv = 0.0f, env[2] { 0.0f, 0.0f };
+
+private:
+    ModelDetection detection;
 };
 } // namespace otter::ottmodel

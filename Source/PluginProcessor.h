@@ -46,6 +46,8 @@ namespace pid
     inline constexpr const char* upBypass = "upbypass";
     inline constexpr const char* downBypass = "downbypass";
     inline constexpr const char* mute = "mute";
+    inline constexpr const char* adaptiveRelease = "adaptiveRelease";
+    inline constexpr const char* detector = "detector";
     inline constexpr const char* subAmount = "subamount";
     inline constexpr const char* subFrequency = "subfrequency";
     inline constexpr const char* clipRate = "clipRate";
@@ -158,6 +160,7 @@ private:
         std::atomic<float>* downAmt; std::atomic<float>* upAmt;
         std::atomic<float>* attack;  std::atomic<float>* release;
         std::atomic<float>* gain;    std::atomic<float>* solo;
+        std::atomic<float>* detector;
         std::atomic<float>* depth; std::atomic<float>* dynBypass;
         std::atomic<float>* upBypass; std::atomic<float>* downBypass; std::atomic<float>* mute;
     } bandP[otter::numBands];
@@ -183,6 +186,7 @@ private:
     std::atomic<float>* pLegacydelta;
     std::atomic<float>* pStereolink;
     std::atomic<float>* pClipRate;
+    std::atomic<float>* pAdaptiveRelease;
     std::atomic<float>* pSubAmount;
     std::atomic<float>* pSubFrequency;
     otter::SubProtect subProtect;
