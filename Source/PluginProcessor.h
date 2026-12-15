@@ -51,6 +51,11 @@ namespace pid
     inline constexpr const char* subAmount = "subamount";
     inline constexpr const char* subFrequency = "subfrequency";
     inline constexpr const char* clipRate = "clipRate";
+    inline constexpr const char* midTrim = "midtrim";
+    inline constexpr const char* sideTrim = "sidetrim";
+    inline constexpr const char* upKnee = "upknee";
+    inline constexpr const char* downKnee = "downknee";
+    inline constexpr const char* maxReduction = "maxreduction";
     // per band suffixes
     inline constexpr const char* thrDown = "thrdown";
     inline constexpr const char* thrUp   = "thrup";
@@ -192,6 +197,17 @@ private:
     otter::SubProtect subProtect;
     bool subProtectActive = false;
     std::atomic<float>* pEngine;
+    std::atomic<float>* pMidTrim;
+    std::atomic<float>* pSideTrim;
+    juce::SmoothedValue<float> midTrimRamp, sideTrimRamp;
+
+    struct BandShapeParams
+    {
+        std::atomic<float>* up;
+        std::atomic<float>* down;
+        std::atomic<float>* limit;
+    } shapeParams[otter::numBands];
+    otter::BandShapeSmoothers bandShapes[otter::numBands];
 
     // The control thread builds a free bank. The audio thread owns active and retiring banks.
     // Only the two atomic indices transfer ownership between threads.

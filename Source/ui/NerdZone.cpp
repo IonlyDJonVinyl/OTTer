@@ -108,6 +108,25 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
         }
         detectorAttachments.add (new AudioProcessorValueTreeState::ComboBoxAttachment (s, bandId (b, pid::detector), *choices));
     }
+    page.addItem ("Advanced dynamics", 7);
+    const auto kneeValue = [] (double db) { return db == 0.0 ? String ("Engine") : fmtDb (db); };
+    const auto limitValue = [] (double db) { return db == 0.0 ? String ("Off") : fmtDb (db); };
+    for (int b = numBands - 1; b >= 0; --b)
+    {
+        const int row = 211 + (numBands - 1 - b) * 107;
+        const String band (bandNames[b]);
+        addValue (7, row, bandId (b, pid::upKnee), band + " upward knee", kneeValue,
+                  "Soften the upward transition, constrained by Threshold Gap. Engine restores the native knee.");
+        addValue (7, row + 33, bandId (b, pid::downKnee), band + " downward knee", kneeValue,
+                  "Soften the downward transition, constrained by Threshold Gap. Engine restores the native knee.");
+        addValue (7, row + 66, bandId (b, pid::maxReduction), band + " max reduction", limitValue,
+                  "Limit the downward branch in dB. Off leaves the engine's full reduction.");
+    }
+    addValue (7, 539, pid::midTrim, "Mid trim", fmtDb,
+              "Adjust processed Mid after dynamics, before decoding. Active in stereo M/S mode only.");
+    addValue (7, 575, pid::sideTrim, "Side trim", fmtDb,
+              "Adjust processed Side after dynamics, before decoding. Active in stereo M/S mode only.");
+
     refreshReadouts();
     showPage();
 }
@@ -122,7 +141,7 @@ void NerdZone::addToggle (int tab, int y, const String& id, const char* text, co
     toggles.add (new AudioProcessorValueTreeState::ButtonAttachment (proc.apvts, id, *button));
 }
 
-void NerdZone::addValue (int tab, int y, const String& id, const char* text, Formatter fmt, const char* tip)
+void NerdZone::addValue (int tab, int y, const String& id, const String& text, Formatter fmt, const char* tip)
 {
     auto* label = new Label ({}, text);
     controls.add (label);
@@ -135,6 +154,8 @@ void NerdZone::addValue (int tab, int y, const String& id, const char* text, For
     value->setTooltip (tip);
     sliders.add (new AudioProcessorValueTreeState::SliderAttachment (proc.apvts, id, *value));
     value->textFromValueFunction = std::move (fmt);
+    if (const auto* parameter = proc.apvts.getParameter (id))
+        value->setDoubleClickReturnValue (true, parameter->convertFrom0to1 (parameter->getDefaultValue()));
     for (auto* control : { static_cast<Component*> (label), static_cast<Component*> (value) })
     {
         control->getProperties().set ("tab", tab);

@@ -1,5 +1,6 @@
 #pragma once
 #include "Protection.h"
+#include "BandShape.h"
 #include "ModelDetection.h"
 #include "SubProtect.h"
 #include <algorithm>
@@ -90,6 +91,7 @@ struct Band
     struct Settings
     {
         Protection* protection = nullptr;
+        BandShape shape;
         SubProtect* subProtect = nullptr;
 
         float applyGain (int channel, float input, float appliedGain) const noexcept
@@ -128,9 +130,14 @@ struct Band
     {
         const auto& c = bands[k];
         levelDb = 10.0f * std::log10 (std::max (e, 1.0e-20f));
-        const float base = std::min (c.cu, s.ups * c.su * soft (c.wu, s.tu - levelDb));
+        const float gap = s.td - s.tu;
+        const float upwardDistance = s.tu - levelDb;
+        const float downwardDistance = levelDb - s.td;
+        const float upCurve = s.shape.up.apply (upwardDistance, soft (c.wu, upwardDistance), gap);
+        const float downCurve = s.shape.down.apply (downwardDistance, soft (c.wd, downwardDistance), gap);
+        const float base = std::min (c.cu, s.ups * c.su * upCurve);
         const float up = s.protection != nullptr ? s.protection->lift (base, levelDb) : base;
-        const float cut = s.dns * soft (c.wd, levelDb - s.td);
+        const float cut = s.shape.limitDownward (s.dns * downCurve);
         const float g = s.makeupDb + up - (s.protection != nullptr ? s.protection->reduction (cut, power, channel, link) : cut);
         const float applied = std::max (c.gmin, g);
         if (upMeter != nullptr) *upMeter = std::max (*upMeter, up);

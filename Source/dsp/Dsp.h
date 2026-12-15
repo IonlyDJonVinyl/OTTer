@@ -1,5 +1,6 @@
 #pragma once
 #include "Protection.h"
+#include "BandShape.h"
 #include "SubProtect.h"
 #include <vector>
 #include <cmath>
@@ -92,6 +93,7 @@ struct BandComp
     struct Settings
     {
         Protection* protection = nullptr;
+        BandShape shape;
         SubProtect* subProtect = nullptr;
 
         float applyGain (int channel, float input, float appliedGain) const noexcept
@@ -125,14 +127,19 @@ struct BandComp
     {
         levelDb = 20.0f * std::log10 (std::max (e, 1.0e-6f));
         float g = 0.0f;
-        const float cut = s.down * std::max (0.0f, levelDb - s.thrDown) * downSlope;
+        const float gap = s.thrDown - s.thrUp;
+        const float aboveDown = levelDb - s.thrDown;
+        const float downCurve = s.shape.down.apply (aboveDown, std::max (0.0f, aboveDown), gap);
+        const float cut = s.shape.limitDownward (s.down * downCurve * downSlope);
         g -= s.protection != nullptr ? s.protection->reduction (cut, power, channel) : cut;
-        if (levelDb < s.thrUp)
+        if (levelDb < s.thrUp || s.shape.up.blend != 0.0f)
         {
             // Noise-floor guard: fade the upward boost out between -80 and -100 dB,
             // so silence and hiss don't get dragged up by +30 dB (OTT's classic sin).
             const float floorW = std::clamp ((levelDb + 100.0f) / 20.0f, 0.0f, 1.0f);
-            const float base = s.up * floorW * std::min ((s.thrUp - levelDb) * upSlope, maxBoost);
+            const float upwardDistance = s.thrUp - levelDb;
+            const float upCurve = s.shape.up.apply (upwardDistance, std::max (0.0f, upwardDistance), gap);
+            const float base = s.up * floorW * std::min (upCurve * upSlope, maxBoost);
             g += s.protection != nullptr ? s.protection->lift (base, levelDb) : base;
         }
         return g;

@@ -146,6 +146,15 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
     for (int b = 0; b < numBands; ++b)
         layout.add (std::make_unique<AudioParameterChoice> (ParameterID { bandId (b, pid::detector), 3 },
                         String (bandNames[b]) + " Detector", StringArray { "Model", "Peak", "RMS", "Hybrid" }, 0));
+    for (int b = 0; b < numBands; ++b)
+    {
+        const String n (bandNames[b]);
+        layout.add (dB (bandId (b, pid::upKnee), n + " Upward Knee", 0.0f, 18.0f, 0.0f));
+        layout.add (dB (bandId (b, pid::downKnee), n + " Downward Knee", 0.0f, 18.0f, 0.0f));
+        layout.add (dB (bandId (b, pid::maxReduction), n + " Max Downward Reduction", 0.0f, 60.0f, 0.0f));
+    }
+    layout.add (dB (pid::midTrim, "Mid Trim", -12.0f, 12.0f, 0.0f));
+    layout.add (dB (pid::sideTrim, "Side Trim", -12.0f, 12.0f, 0.0f));
     return layout;
 }
 
@@ -191,6 +200,12 @@ OTTerProcessor::OTTerProcessor()
     pSubAmount = apvts.getRawParameterValue (pid::subAmount);
     pSubFrequency = apvts.getRawParameterValue (pid::subFrequency);
     pEngine = apvts.getRawParameterValue (pid::engine);
+    pMidTrim = apvts.getRawParameterValue (pid::midTrim);
+    pSideTrim = apvts.getRawParameterValue (pid::sideTrim);
+    for (int b = 0; b < numBands; ++b)
+        shapeParams[b] = { apvts.getRawParameterValue (bandId (b, pid::upKnee)),
+                           apvts.getRawParameterValue (bandId (b, pid::downKnee)),
+                           apvts.getRawParameterValue (bandId (b, pid::maxReduction)) };
 
     for (int b = 0; b < numBands; ++b)
     {
@@ -269,6 +284,16 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     stereoLinkBuffer.resize ((size_t) maxBlock);
     stereoLinkSm.reset (sr, 0.02);
     stereoLinkSm.setCurrentAndTargetValue (pStereolink->load() * 0.01f);
+    for (int b = 0; b < numBands; ++b)
+    {
+        const auto& params = shapeParams[b];
+        bandShapes[b].prepare (sr, params.up->load(), params.down->load(), params.limit->load());
+    }
+    midTrimRamp.reset (sr, 0.02);
+    sideTrimRamp.reset (sr, 0.02);
+    midTrimRamp.setCurrentAndTargetValue (Decibels::decibelsToGain (pMidTrim->load()));
+    sideTrimRamp.setCurrentAndTargetValue (Decibels::decibelsToGain (pSideTrim->load()));
+
     bypassSm.reset (sr, 0.02);
     bypassSm.setCurrentAndTargetValue (0.0f);
     mixSm.reset (sr, 0.02);
@@ -415,6 +440,7 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
             auto& ms = modelSm[b];
             s[b].td = ms.td.skip (m);
             s[b].tu = jmin (ms.tu.skip (m), s[b].td);
+            s[b].shape = bandShapes[b].skip (m);
             auto& control = bandControl[b];
             const float bandD = d * control.depth.skip (m) * control.dynamic.skip (m);
             const float upOn = control.up.skip (m), downOn = control.down.skip (m);
@@ -810,6 +836,12 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
     for (int i = 0; i < n; ++i)
         stereoLinks[i] = stereoLinkSm.getNextValue();
 
+    for (int b = 0; b < numBands; ++b)
+    {
+        const auto& params = shapeParams[b];
+        bandShapes[b].update (params.up->load(), params.down->load(), params.limit->load());
+    }
+
     // --- band compression --------------------------------------------------
     updateProtection (false);
     subProtectActive = subProtect.beginBlock (pSubAmount->load() * 0.01f, pSubFrequency->load());
@@ -876,6 +908,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
             {
                 s.coupling = msMode ? nullptr : stereoLinks + off;
                 const int count = jmin (32, n - off);
+                s.shape = bandShapes[b].skip (count);
                 auto& control = bandControl[b];
                 const float amount = control.depth.skip (count);
                 s.dynamic = control.dynamic.skip (count);
@@ -920,6 +953,12 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
     if (! trackAutoGain || std::abs (targetGain - autoSm.getTargetValue()) > 0.001f * targetGain)
         autoSm.setTargetValue (targetGain);
 
+    if (msMode)
+    {
+        midTrimRamp.setTargetValue (Decibels::decibelsToGain (pMidTrim->load()));
+        sideTrimRamp.setTargetValue (Decibels::decibelsToGain (pSideTrim->load()));
+    }
+
     bool hasDrySignal = false, hasWetSignal = false;
     float nextMsDry = msDry, nextMsOut = msOut;
     double dryEnergy = 0.0, wetEnergy = 0.0;
@@ -935,7 +974,13 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         }
 
         float l = wl, r = wr;
-        if (msMode) { l = wl + wr; r = wl - wr; }
+        if (msMode)
+        {
+            const float mid = wl * midTrimRamp.getNextValue();
+            const float side = wr * sideTrimRamp.getNextValue();
+            l = mid + side;
+            r = mid - side;
+        }
 
         const float d = depthIsMix ? depthSm.getNextValue() : 1.0f;
         float ol = dry[0][i] + d * (l - dry[0][i]);

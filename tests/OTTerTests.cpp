@@ -1022,12 +1022,16 @@ static void parameterOrderChecks()
     ids.add ("subamount");
     ids.add ("subfrequency");
     ids.addArray ({ "adaptiveRelease", "low_detector", "mid_detector", "high_detector" });
+    for (const auto* band : { "low", "mid", "high" })
+        for (const auto* suffix : { "upknee", "downknee", "maxreduction" })
+            ids.add (String (band) + "_" + suffix);
+    ids.addArray ({ "midtrim", "sidetrim" });
     for (int i = 0; i < ids.size(); ++i)
     {
         const auto* param = p.apvts.getParameter (ids[i]);
         ordered = ordered && param != nullptr && param->getParameterIndex() == i;
     }
-    check (ordered && priorParameterCount == 69, "Sub Protect and Detection follow the existing parameter IDs",
+    check (ordered && priorParameterCount == 69, "P2 controls follow the existing parameter IDs",
            String (priorParameterCount) + " original controls");
 }
 
@@ -1317,6 +1321,147 @@ static void modelDetectionChecks()
     check (oldDefaults && std::abs (p.apvts.getRawParameterValue (pid::adaptiveRelease)->load() - 49.0f) < 0.01f
                && p.apvts.getRawParameterValue (midDetector)->load() == (float) Detection::hybrid,
            "Detection automation recalls saved values and defaults omitted parameters", "Model and 0% in older state");
+}
+
+static void advancedDynamicsChecks()
+{
+    const KneeShape knee { 12.0f, 1.0f };
+    const auto hinge = [](float x) { return std::max (0.0f, x); };
+    auto shape = [&](float x, float gap) { return knee.apply (x, hinge (x), gap); };
+    constexpr float step = 0.01f;
+    const bool joined = shape (-6.0f, 20.0f) == 0.0f
+                     && shape (6.0f, 20.0f) == 6.0f
+                     && std::abs (shape (-6.0f + step, 20.0f)) < 0.0001f
+                     && std::abs (shape (6.0f - step, 20.0f) - (6.0f - step)) < 0.0001f;
+    const bool gap = shape (-2.0f, 4.0f) == 0.0f
+                  && shape (2.0f, 4.0f) == 2.0f
+                  && shape (-1.0f, 0.0f) == 0.0f
+                  && std::abs (shape (0.0f, 4.0f) - 0.5f) < 1.0e-6f;
+    check (joined && gap, "custom knees join their edges and fit Threshold Gap", "both slopes and zero-gap hard knee");
+
+    constexpr double rate = 48000.0;
+    constexpr int block = 137;
+    constexpr int length = 24000;
+    const auto input = sine (length, rate, 480.0, 0.26f);
+    for (int engine : { (int) ottModel, (int) legacyV1 })
+    {
+        auto render = [&](float limit, float kneeWidth, float sampleGain, bool downward)
+        {
+            OTTerProcessor p;
+            setP (p, pid::mode, (float) classic);
+            setP (p, pid::engine, (float) engine);
+            setP (p, bandId (1, pid::solo), 1.0f);
+            setP (p, pid::upward, downward ? 0.0f : 100.0f);
+            setP (p, pid::downward, downward ? 100.0f : 0.0f);
+            setP (p, bandId (1, pid::thrUp), -37.5f);
+            setP (p, bandId (1, pid::thrDown), -25.5f);
+            setP (p, bandId (1, downward ? pid::downKnee : pid::upKnee), kneeWidth);
+            setP (p, bandId (1, pid::maxReduction), limit);
+            p.prepareToPlay (rate, block);
+            auto tone = AudioBuffer<float> (input);
+            tone.applyGain (sampleGain);
+            run (p, tone, block);
+            p.meters.bandDown[1].store (0.0f);
+            p.meters.bandUp[1].store (0.0f);
+            run (p, tone, block);
+            return downward ? p.meters.bandDown[1].load() : p.meters.bandUp[1].load();
+        };
+        const float native = render (0.0f, 0.0f, 1.0f, true);
+        const float capped = render (5.0f, 0.0f, 1.0f, true);
+        check (native > 9.0f && std::abs (capped - 5.0f) < 0.1f,
+               "per-band maximum downward reduction caps the branch", String (capped, 2) + " dB");
+        const float upNative = render (0.0f, 0.0f, 0.075f, false);
+        const float upSoft = render (0.0f, 12.0f, 0.075f, false);
+        const float downNative = render (0.0f, 0.0f, 0.23f, true);
+        const float downSoft = render (0.0f, 12.0f, 0.23f, true);
+        check (std::abs (upNative - upSoft) > 0.1f && std::abs (downNative - downSoft) > 0.1f,
+               "the upward and downward knees reach both dynamics engines",
+               "engine " + String (engine) + ", independent branch probes");
+    }
+
+    {
+        OTTerProcessor p;
+        const String up = bandId (2, pid::upKnee), down = bandId (2, pid::downKnee);
+        const String limit = bandId (2, pid::maxReduction);
+        auto load = [&](const String& id) { return p.apvts.getRawParameterValue (id)->load(); };
+        const auto is = [&](const String& id, float value) { return std::abs (load (id) - value) < 0.01f; };
+        auto oldTree = p.apvts.copyState();
+        for (const auto& id : { up, down, limit, String (pid::midTrim), String (pid::sideTrim) })
+            oldTree.removeChild (oldTree.getChildWithProperty ("id", id), nullptr);
+        MemoryBlock oldState;
+        AudioProcessor::copyXmlToBinary (*oldTree.createXml(), oldState);
+        setP (p, up, 9.0f);
+        setP (p, down, 13.0f);
+        setP (p, limit, 21.0f);
+        setP (p, pid::midTrim, 2.0f);
+        setP (p, pid::sideTrim, -4.0f);
+        MemoryBlock newState;
+        p.getStateInformation (newState);
+        p.setStateInformation (oldState.getData(), (int) oldState.getSize());
+        const bool restoredDefaults = is (up, 0) && is (down, 0) && is (limit, 0)
+                                   && is (pid::midTrim, 0) && is (pid::sideTrim, 0);
+        p.setStateInformation (newState.getData(), (int) newState.getSize());
+        const bool saved = is (up, 9) && is (down, 13) && is (limit, 21)
+                        && is (pid::midTrim, 2) && is (pid::sideTrim, -4);
+        check (restoredDefaults && saved, "advanced dynamics and M/S trims survive project recall",
+               "older projects keep the native defaults");
+    }
+
+    for (int mode : { (int) classic, (int) linearLite, (int) linearHQ })
+    {
+        auto render = [&](const AudioBuffer<float>& signal, bool ms, float midDb, float sideDb)
+        {
+            OTTerProcessor p;
+            if (signal.getNumChannels() == 1)
+            {
+                auto layout = p.getBusesLayout();
+                layout.getChannelSet (true, 0) = AudioChannelSet::mono();
+                layout.getChannelSet (false, 0) = AudioChannelSet::mono();
+                if (! p.setBusesLayout (layout))
+                    check (false, "mono layout for M/S trim regression", "layout rejected");
+            }
+            neutral (p);
+            setP (p, pid::mode, (float) mode);
+            setP (p, pid::ms, ms ? 1.0f : 0.0f);
+            setP (p, pid::midTrim, midDb);
+            setP (p, pid::sideTrim, sideDb);
+            p.prepareToPlay (rate, block);
+            return run (p, signal, block);
+        };
+        auto side = AudioBuffer<float> (input);
+        side.applyGain (1, 0, length, -1.0f);
+        AudioBuffer<float> mono (1, length);
+        mono.copyFrom (0, 0, input, 0, 0, length);
+        const auto midUnity = render (input, true, 0, 0);
+        const auto sideUnity = render (side, true, 0, 0);
+        const auto midTrimmed = render (input, true, 6, -6);
+        const auto sideTrimmed = render (side, true, 6, -6);
+        const float midError = std::abs (rmsDb (midTrimmed, length / 2, length / 2)
+                                       - rmsDb (midUnity, length / 2, length / 2) - 6.0f);
+        const float sideError = std::abs (rmsDb (sideTrimmed, length / 2, length / 2)
+                                        - rmsDb (sideUnity, length / 2, length / 2) + 6.0f);
+        float crosstalk = 0.0f;
+        for (int i = length / 2; i < length; ++i)
+        {
+            crosstalk = jmax (crosstalk, std::abs (midTrimmed.getSample (0, i) - midTrimmed.getSample (1, i)));
+            crosstalk = jmax (crosstalk, std::abs (sideTrimmed.getSample (0, i) + sideTrimmed.getSample (1, i)));
+        }
+        const bool inactive = bitwiseEqual (render (input, false, 6, -6), render (input, false, 0, 0))
+                           && bitwiseEqual (render (mono, true, 6, -6), render (mono, false, 0, 0));
+        bool reconstructed = bitwiseEqual (midUnity, render (input, false, 0, 0))
+                          && bitwiseEqual (sideUnity, render (side, false, 0, 0));
+        // Different zero signs in the decode are harmless. Confirm a numeric
+        // null when all samples do not match at the bit level.
+        if (! reconstructed)
+        {
+            const auto dryMid = render (input, false, 0, 0);
+            const auto drySide = render (side, false, 0, 0);
+            reconstructed = nullDb (dryMid, midUnity, 0) < -130.0f
+                         && nullDb (drySide, sideUnity, 0) < -130.0f;
+        }
+        check (midError < 0.001f && sideError < 0.001f && crosstalk < 1.0e-6f && inactive && reconstructed,
+               "M/S trims preserve unity and affect only stereo M/S", "mode " + String (mode) + ", pure Mid and Side");
+    }
 }
 
 static void peakReadoutChecks()
@@ -2237,6 +2382,7 @@ int main (int argc, char** argv)
     bandControlsChecks();
     stereoLinkChecks();
     thresholdChecks();
+    advancedDynamicsChecks();
     persistenceChecks();
     bypassAndDeltaChecks();
     autoGainChecks();
