@@ -138,6 +138,8 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
         layout.add (std::make_unique<AudioParameterBool> (ParameterID { bandId (b, pid::downBypass), 3 }, n + " Down Bypass", false));
         layout.add (std::make_unique<AudioParameterBool> (ParameterID { bandId (b, pid::mute), 3 }, n + " Mute", false));
     }
+    layout.add (std::make_unique<AudioParameterChoice> (ParameterID { pid::clipRate, 3 },
+                    "Clip Oversampling", StringArray { "1x", "2x", "4x", "8x" }, 0));
     return layout;
 }
 
@@ -163,21 +165,22 @@ OTTerProcessor::OTTerProcessor()
     pAuto  = apvts.getRawParameterValue (pid::autoGain);
     pClip  = apvts.getRawParameterValue (pid::clip);
     pDelta = apvts.getRawParameterValue (pid::delta);
-    pguard = apvts.getRawParameterValue (pid::guard);
-    plimitUp = apvts.getRawParameterValue (pid::limitUp);
-    pmaxUp = apvts.getRawParameterValue (pid::maxUp);
-    pnoiseFloor = apvts.getRawParameterValue (pid::noiseFloor);
-    pnoiseRange = apvts.getRawParameterValue (pid::noiseRange);
-    ppunch = apvts.getRawParameterValue (pid::punch);
-    ponset = apvts.getRawParameterValue (pid::onset);
-    precovery = apvts.getRawParameterValue (pid::recovery);
-    pmix = apvts.getRawParameterValue (pid::mix);
-    pphasematch = apvts.getRawParameterValue (pid::phasematch);
-    pautofreeze = apvts.getRawParameterValue (pid::autofreeze);
-    pautomode = apvts.getRawParameterValue (pid::automode);
-    pbypass = apvts.getRawParameterValue (pid::bypass);
-    plegacydelta = apvts.getRawParameterValue (pid::legacydelta);
-    pstereolink = apvts.getRawParameterValue (pid::stereolink);
+    pGuard = apvts.getRawParameterValue (pid::guard);
+    pLimitUp = apvts.getRawParameterValue (pid::limitUp);
+    pMaxUp = apvts.getRawParameterValue (pid::maxUp);
+    pNoiseFloor = apvts.getRawParameterValue (pid::noiseFloor);
+    pNoiseRange = apvts.getRawParameterValue (pid::noiseRange);
+    pPunch = apvts.getRawParameterValue (pid::punch);
+    pOnset = apvts.getRawParameterValue (pid::onset);
+    pRecovery = apvts.getRawParameterValue (pid::recovery);
+    pMix = apvts.getRawParameterValue (pid::mix);
+    pPhasematch = apvts.getRawParameterValue (pid::phasematch);
+    pAutofreeze = apvts.getRawParameterValue (pid::autofreeze);
+    pAutomode = apvts.getRawParameterValue (pid::automode);
+    pBypass = apvts.getRawParameterValue (pid::bypass);
+    pLegacydelta = apvts.getRawParameterValue (pid::legacydelta);
+    pStereolink = apvts.getRawParameterValue (pid::stereolink);
+    pClipRate = apvts.getRawParameterValue (pid::clipRate);
     pEngine = apvts.getRawParameterValue (pid::engine);
 
     for (int b = 0; b < numBands; ++b)
@@ -249,17 +252,19 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     const int maxDelay = (tapsForMode (linearHQ, sr) - 1) / 2 + 1;
     dryDelay.prepare (maxDelay);
     wetDelay.prepare (maxDelay);
-    rawDelay.prepare (maxDelay);
+    rawDelay.prepare (maxDelay + Clipper::latency);
+    clipper.prepare();
+    lastClipRate = -1;
     rawBuf.setSize (2, maxBlock);
     stereoLinkBuffer.resize ((size_t) maxBlock);
     stereoLinkSm.reset (sr, 0.02);
-    stereoLinkSm.setCurrentAndTargetValue (pstereolink->load() * 0.01f);
+    stereoLinkSm.setCurrentAndTargetValue (pStereolink->load() * 0.01f);
     bypassSm.reset (sr, 0.02);
     bypassSm.setCurrentAndTargetValue (0.0f);
     mixSm.reset (sr, 0.02);
-    mixSm.setCurrentAndTargetValue (pmix->load() * 0.01f);
+    mixSm.setCurrentAndTargetValue (pMix->load() * 0.01f);
     phaseMatchSm.reset (sr, 0.02);
-    phaseMatchSm.setCurrentAndTargetValue (pphasematch->load() > 0.5f ? 1.0f : 0.0f);
+    phaseMatchSm.setCurrentAndTargetValue (pPhasematch->load() > 0.5f ? 1.0f : 0.0f);
 
     dryBuf.setSize (2, maxBlock);
     wetBuf.setSize (2, maxBlock);
@@ -293,10 +298,10 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     outSm.reset (sr, 0.02);   outSm.setCurrentAndTargetValue (Decibels::decibelsToGain (pOut->load()));
     depthSm.reset (sr, 0.02); depthSm.setCurrentAndTargetValue (pDepth->load() * 0.01f);
     autoSm.reset (sr, 0.3);
-    const int autoMode = (int) pautomode->load();
-    const bool autoOn = pAuto->load() > 0.5f && ! (pDelta->load() > 0.5f && plegacydelta->load() > 0.5f);
+    const int autoMode = (int) pAutomode->load();
+    const bool autoOn = pAuto->load() > 0.5f && ! (pDelta->load() > 0.5f && pLegacydelta->load() > 0.5f);
     const float savedDb = autoMode != autoAdaptive ? learnedAutoGainDb.load()
-                         : pautofreeze->load() > 0.5f ? adaptiveAutoGainDb.load() : 0.0f;
+                         : pAutofreeze->load() > 0.5f ? adaptiveAutoGainDb.load() : 0.0f;
     autoSm.setCurrentAndTargetValue (Decibels::decibelsToGain (autoOn ? savedDb : 0.0f));
 
     autoCoef = (float) std::exp (-1.0 / sr); // ~1 s RMS window
@@ -316,13 +321,13 @@ void OTTerProcessor::updateProtection (bool snap)
     };
     for (auto& v : protection)
     {
-        set (v.punch, ppunch->load() * 0.01f);
-        v.threshold = std::pow (10.0f, ponset->load() * 0.1f);
-        v.release = otter::ottmodel::coef (0.001 * precovery->load(), sr);
-        set (v.guard, pguard->load());
-        set (v.floorDb, pnoiseFloor->load());
-        set (v.rangeDb, pnoiseRange->load());
-        set (v.capDb, plimitUp->load() > 0.5f ? pmaxUp->load() : 60.0f);
+        set (v.punch, pPunch->load() * 0.01f);
+        v.threshold = std::pow (10.0f, pOnset->load() * 0.1f);
+        v.release = otter::ottmodel::coef (0.001 * pRecovery->load(), sr);
+        set (v.guard, pGuard->load());
+        set (v.floorDb, pNoiseFloor->load());
+        set (v.rangeDb, pNoiseRange->load());
+        set (v.capDb, pLimitUp->load() > 0.5f ? pMaxUp->load() : 60.0f);
     }
 }
 
@@ -464,9 +469,12 @@ void OTTerProcessor::updateReportedLatency()
 {
     const ScopedLock sl (designLock);
     const int mode = jlimit (0, 2, (int) pMode->load());
-    const int lat = mode == otter::classic ? 0 : (otter::tapsForMode (mode, sr) - 1) / 2;
+    const int rate = jlimit (0, 3, (int) pClipRate->load());
+    const int lat = (mode == otter::classic ? 0 : (otter::tapsForMode (mode, sr) - 1) / 2)
+                  + (rate > 0 ? otter::Clipper::latency : 0);
     if (lat != getLatencySamples())
         setLatencySamples (lat);
+    activeClipRate.store (rate, std::memory_order_release);
 }
 
 void OTTerProcessor::timerCallback()
@@ -629,7 +637,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
 
     // --- mode switch -------------------------------------------------------
     const int mode = jlimit (0, 2, (int) pMode->load());
-    const float bypass = hostBypassed || pbypass->load() > 0.5f ? 1.0f : 0.0f;
+    const float bypass = hostBypassed || pBypass->load() > 0.5f ? 1.0f : 0.0f;
     if (lastMode < 0)
         bypassSm.setCurrentAndTargetValue (bypass);
     else
@@ -671,7 +679,15 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         dryDelay.reset(); wetDelay.reset();
         dryDelay.setDelay (D); wetDelay.setDelay (D);
         rawDelay.reset();
-        rawDelay.setDelay (D);
+    }
+
+    // Only switch rate once the control thread has updated host compensation.
+    const int clipRate = activeClipRate.load (std::memory_order_acquire);
+    if (modeChanged || clipRate != lastClipRate)
+    {
+        if (modeChanged || lastClipRate <= 0 || clipRate == 0) clipper.reset();
+        rawDelay.setDelay (dryDelay.getDelay() + (clipRate > 0 ? Clipper::latency : 0));
+        lastClipRate = clipRate;
     }
 
     const bool msMode = pMS->load() > 0.5f && numCh == 2;
@@ -769,7 +785,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
                 band[1][c][i] = wetDelay.process (c, wet[c][i]) - band[0][c][i] - band[2][c][i];
     }
 
-    stereoLinkSm.setTargetValue (pstereolink->load() * 0.01f);
+    stereoLinkSm.setTargetValue (pStereolink->load() * 0.01f);
     auto* stereoLinks = stereoLinkBuffer.data();
     for (int i = 0; i < n; ++i)
         stereoLinks[i] = stereoLinkSm.getNextValue();
@@ -813,46 +829,45 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
     }
     else
     {
-    const float timeMult = std::pow (10.0f, (pTime->load() - 50.0f) / 50.0f);
-    const float globalUp = pUp->load() * 0.01f, globalDown = pDown->load() * 0.01f;
+        const float timeMult = std::pow (10.0f, (pTime->load() - 50.0f) / 50.0f);
+        const float globalUp = pUp->load() * 0.01f, globalDown = pDown->load() * 0.01f;
 
-    for (int b = 0; b < numBands; ++b)
-    {
-        auto& bp = bandP[b];
-        BandComp::Settings s;
-        s.protection = &protection[b];
-        s.thrDown = bp.thrDown->load();
-        s.thrUp   = jmin (bp.thrUp->load(), s.thrDown);
-        s.down    = bp.downAmt->load() * 0.01f * globalDown;
-        s.up      = bp.upAmt->load() * 0.01f * globalUp;
-        const float attS = jmax (0.01f, bp.attack->load() * timeMult) * 0.001f;
-        const float relS = jmax (0.5f, bp.release->load() * timeMult) * 0.001f;
-        s.attCoef = (float) std::exp (-1.0 / (attS * sr));
-        s.relCoef = (float) std::exp (-1.0 / (relS * sr));
-        s.gain    = Decibels::decibelsToGain (bp.gain->load());
-        s.linked  = ! msMode;
-        s.coupling = msMode ? nullptr : stereoLinks;
-
-        float det = -120.0f, outPk = 0.0f, up = 0.0f, down = 0.0f;
-        const float baseUp = s.up, baseDown = s.down;
-        for (int off = 0; off < n; off += 32)
+        for (int b = 0; b < numBands; ++b)
         {
-            s.coupling = msMode ? nullptr : stereoLinks + off;
-            const int count = jmin (32, n - off);
-            auto& control = bandControl[b];
-            const float amount = control.depth.skip (count);
-            s.dynamic = control.dynamic.skip (count);
-            s.up = baseUp * amount * control.up.skip (count);
-            s.down = baseDown * amount * control.down.skip (count);
-            float d, pk;
-            comps[b].process (band[b][0] + off, band[b][1] + off, count, s, d, pk, &up, &down);
-            det = jmax (det, d); outPk = jmax (outPk, pk);
+            auto& bp = bandP[b];
+            BandComp::Settings s;
+            s.protection = &protection[b];
+            s.thrDown = bp.thrDown->load();
+            s.thrUp   = jmin (bp.thrUp->load(), s.thrDown);
+            s.down    = bp.downAmt->load() * 0.01f * globalDown;
+            s.up      = bp.upAmt->load() * 0.01f * globalUp;
+            const float attS = jmax (0.01f, bp.attack->load() * timeMult) * 0.001f;
+            const float relS = jmax (0.5f, bp.release->load() * timeMult) * 0.001f;
+            s.attCoef = (float) std::exp (-1.0 / (attS * sr));
+            s.relCoef = (float) std::exp (-1.0 / (relS * sr));
+            s.gain    = Decibels::decibelsToGain (bp.gain->load());
+            s.linked  = ! msMode;
+
+            float det = -120.0f, outPk = 0.0f, up = 0.0f, down = 0.0f;
+            const float baseUp = s.up, baseDown = s.down;
+            for (int off = 0; off < n; off += 32)
+            {
+                s.coupling = msMode ? nullptr : stereoLinks + off;
+                const int count = jmin (32, n - off);
+                auto& control = bandControl[b];
+                const float amount = control.depth.skip (count);
+                s.dynamic = control.dynamic.skip (count);
+                s.up = baseUp * amount * control.up.skip (count);
+                s.down = baseDown * amount * control.down.skip (count);
+                float d, pk;
+                comps[b].process (band[b][0] + off, band[b][1] + off, count, s, d, pk, &up, &down);
+                det = jmax (det, d); outPk = jmax (outPk, pk);
+            }
+            storeMax (meters.bandUp[b], up);
+            storeMax (meters.bandDown[b], down);
+            storeMax (meters.bandDet[b], det);
+            storeMax (meters.bandOut[b], Decibels::gainToDecibels (outPk, -120.0f));
         }
-        storeMax (meters.bandUp[b], up);
-        storeMax (meters.bandDown[b], down);
-        storeMax (meters.bandDet[b], det);
-        storeMax (meters.bandOut[b], Decibels::gainToDecibels (outPk, -120.0f));
-    }
     }
 
     // --- sum, decode, mix, auto gain, output -----------------------------
@@ -862,19 +877,19 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
     depthSm.setTargetValue (pDepth->load() * 0.01f);
     outSm.setTargetValue (Decibels::decibelsToGain (pOut->load()));
     const bool deltaOn = pDelta->load() > 0.5f;
-    const bool legacyDelta = deltaOn && plegacydelta->load() > 0.5f;
+    const bool legacyDelta = deltaOn && pLegacydelta->load() > 0.5f;
     const bool autoOn  = pAuto->load() > 0.5f && ! legacyDelta;
     const bool clipOn  = pClip->load() > 0.5f;
-    mixSm.setTargetValue (pmix->load() * 0.01f);
-    phaseMatchSm.setTargetValue (pphasematch->load() > 0.5f ? 1.0f : 0.0f);
+    mixSm.setTargetValue (pMix->load() * 0.01f);
+    phaseMatchSm.setTargetValue (pPhasematch->load() > 0.5f ? 1.0f : 0.0f);
 
 
-    const int autoMode = (int) pautomode->load();
+    const int autoMode = (int) pAutomode->load();
     if (autoMode == autoLearn && lastAutoMode != autoLearn)
         learnDryEnergy = learnWetEnergy = 0.0;
     lastAutoMode = autoMode;
 
-    const bool trackAutoGain = autoOn && pautofreeze->load() <= 0.5f && autoMode != autoLearned;
+    const bool trackAutoGain = autoOn && pAutofreeze->load() <= 0.5f && autoMode != autoLearned;
     float adaptiveDb = adaptiveAutoGainDb.load (std::memory_order_relaxed);
     float learnedDb = learnedAutoGainDb.load (std::memory_order_relaxed);
     const float targetDb = autoMode == autoAdaptive ? adaptiveDb : learnedDb;
@@ -926,7 +941,8 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         const float g = autoSm.getNextValue() * outSm.getNextValue();
         ol *= g;
         orr *= g;
-        if (clipOn) { ol = softClip (ol); orr = softClip (orr); }
+        ol = clipper.process (0, ol, clipRate, clipOn);
+        orr = clipper.process (1, orr, clipRate, clipOn);
 
         const float phaseMatch = phaseMatchSm.getNextValue();
         const float rawL = raw[0][i], rawR = raw[1][i];

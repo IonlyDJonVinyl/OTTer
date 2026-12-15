@@ -39,13 +39,13 @@ OTTerView::OTTerView (OTTerProcessor& p)
     addAndMakeVisible (presetBox);
 
     // same order as the parameter's choices, so the attachment maps 1:1
-    modeBox.addItemList ({ "Linear Phase  HQ", "Linear Phase  Lite", "Classic  0 ms" }, 1);
+    modeBox.addItemList ({ "Linear Phase  HQ", "Linear Phase  Lite", "Classic  LR4" }, 1);
     modeAttachment = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (s, pid::mode, modeBox);
     modeBox.setTooltip (String::fromUTF8 (
         "Crossover mode.\n"
         "Linear Phase HQ: no phase smear between bands (about 43 ms latency, your DAW compensates).\n"
         "Linear Phase Lite: same idea, about 11 ms, a slightly softer low split.\n"
-        "Classic: zero latency Linkwitz-Riley, like the old days."));
+        "Classic uses a zero-latency LR4 split. Clip oversampling adds 32 samples to all modes."));
     addAndMakeVisible (modeBox);
 
     otterSwitch.setToggleState (proc.isOtterMode(), dontSendNotification);

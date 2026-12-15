@@ -4,6 +4,7 @@
 #include <atomic>
 #include "dsp/Dsp.h"
 #include "dsp/Fir.h"
+#include "dsp/Clipper.h"
 #include "dsp/OttModel.h"
 
 namespace otter
@@ -45,6 +46,7 @@ namespace pid
     inline constexpr const char* upBypass = "upbypass";
     inline constexpr const char* downBypass = "downbypass";
     inline constexpr const char* mute = "mute";
+    inline constexpr const char* clipRate = "clipRate";
     // per band suffixes
     inline constexpr const char* thrDown = "thrdown";
     inline constexpr const char* thrUp   = "thrup";
@@ -69,7 +71,7 @@ enum AutoGainMode { autoAdaptive, autoLearn, autoLearned };
 // legacyV1 = OTTer 1.0's compressor, kept so projects saved with 1.0 sound the same.
 enum Engine { ottModel = 0, legacyV1 = 1 };
 
-// State version written by getStateInformation. 1 = OTTer 1.0 (no version tag).
+// v1 was untagged. v2 added the engine. v3 defaults to crossover-matched Delta.
 inline constexpr int stateVersion = 3;
 
 // The Time parameter (0-100, default 50) as OTT's Time in percent (0-1000 %, default 100 %):
@@ -163,21 +165,22 @@ private:
     std::atomic<float>* pIn;    std::atomic<float>* pOut;
     std::atomic<float>* pMode;  std::atomic<float>* pXLow; std::atomic<float>* pXHigh;
     std::atomic<float>* pMS;    std::atomic<float>* pAuto; std::atomic<float>* pClip; std::atomic<float>* pDelta;
-    std::atomic<float>* pguard;
-    std::atomic<float>* plimitUp;
-    std::atomic<float>* pmaxUp;
-    std::atomic<float>* pnoiseFloor;
-    std::atomic<float>* pnoiseRange;
-    std::atomic<float>* ppunch;
-    std::atomic<float>* ponset;
-    std::atomic<float>* precovery;
-    std::atomic<float>* pmix;
-    std::atomic<float>* pphasematch;
-    std::atomic<float>* pautofreeze;
-    std::atomic<float>* pautomode;
-    std::atomic<float>* pbypass;
-    std::atomic<float>* plegacydelta;
-    std::atomic<float>* pstereolink;
+    std::atomic<float>* pGuard;
+    std::atomic<float>* pLimitUp;
+    std::atomic<float>* pMaxUp;
+    std::atomic<float>* pNoiseFloor;
+    std::atomic<float>* pNoiseRange;
+    std::atomic<float>* pPunch;
+    std::atomic<float>* pOnset;
+    std::atomic<float>* pRecovery;
+    std::atomic<float>* pMix;
+    std::atomic<float>* pPhasematch;
+    std::atomic<float>* pAutofreeze;
+    std::atomic<float>* pAutomode;
+    std::atomic<float>* pBypass;
+    std::atomic<float>* pLegacydelta;
+    std::atomic<float>* pStereolink;
+    std::atomic<float>* pClipRate;
     std::atomic<float>* pEngine;
 
     // The control thread builds a free bank. The audio thread owns active and retiring banks.
@@ -214,7 +217,9 @@ private:
 
     double sr = 48000.0;
     int maxBlock = 512;
-    int lastMode = -1;
+    int lastMode = -1, lastClipRate = -1;
+    otter::Clipper clipper;
+    std::atomic<int> activeClipRate { 0 };
     float msDry = 0.0f, msOut = 0.0f, autoCoef = 0.0f;
 
     void setParam (const juce::String& id, float value);

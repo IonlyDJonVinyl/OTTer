@@ -71,6 +71,12 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     switches->getProperties().set ("tab", 5);
     switches->setBounds (14, 212, 288, 380);
     addChildComponent (switches);
+    clipRate.addItemList ({ "Clip oversampling  /  1x", "Clip oversampling  /  2x", "Clip oversampling  /  4x",
+                            "Clip oversampling  /  8x" }, 1);
+    clipRate.setTooltip ("Only the clipper runs faster. 2x to 8x add 32 samples, including when Clip is off. Change while stopped.");
+    clipRate.setBounds (14, 550, 288, 32);
+    clipRateAttachment = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (s, pid::clipRate, clipRate);
+    addChildComponent (clipRate);
     refreshReadouts();
     showPage();
 }
@@ -109,6 +115,7 @@ void NerdZone::showPage()
 {
     const int selected = page.getSelectedId();
     gainMode.setVisible (selected == 3);
+    clipRate.setVisible (selected == 3);
     xLow->setVisible (selected == 1);
     xHigh->setVisible (selected == 1);
     for (auto& row : matrix)

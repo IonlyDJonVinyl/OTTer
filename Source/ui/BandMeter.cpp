@@ -19,8 +19,8 @@ BandMeter::BandMeter (AudioProcessorValueTreeState& state, int band)
 
 void BandMeter::setLevels (float d, float o, float u, float dn)
 {
-    up = jmax (u, up - 1.2f);
-    down = jmax (dn, down - 1.2f);
+    upwardDb = jmax (u, upwardDb - 1.2f);
+    downwardDb = jmax (dn, downwardDb - 1.2f);
     // ballistics: instant rise, ~36 dB/s fall, so big host buffers don't flicker
     det = jmax (d, det - 1.2f);
     out = jmax (o, out - 1.2f);
@@ -166,8 +166,8 @@ void BandMeter::paint (Graphics& g)
             g.setColour (colour);
             g.drawText (label + String (value, 1) + " dB", box, Justification::centred, false);
         };
-        gain (r.getX() + 4.0f, col::cyan, "UP  +", up);
-        gain (r.getRight() - 96.0f, col::orange, "DOWN  -", down);
+        gain (r.getX() + 4.0f, col::cyan, "UP  +", upwardDb);
+        gain (r.getRight() - 96.0f, col::orange, "DOWN  -", downwardDb);
     }
 
     if (active == 1 || active == 2)

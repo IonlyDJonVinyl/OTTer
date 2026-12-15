@@ -37,7 +37,7 @@ private:
     juce::RangedAudioParameter* pDown;
     juce::RangedAudioParameter* pUp;
     float det = -120.0f, out = -120.0f, peak = -120.0f;
-    float up = 0.0f, down = 0.0f;
+    float upwardDb = 0.0f, downwardDb = 0.0f;
     float dragUp = 0.0f, dragDown = 0.0f;
     int holdTicks = 0, dragging = 0, hover = 0;
 };

@@ -5,6 +5,7 @@
 
 #include <array>
 #include <complex>
+#include <chrono>
 #include <limits>
 
 using namespace juce;
@@ -1098,6 +1099,115 @@ static void autoGainMutedChecks()
     }
 }
 
+static void oversamplingChecks()
+{
+    constexpr int n = 8192;
+    constexpr double rate = 48000;
+    double baseline[3] {};
+    for (int choice = 0; choice < 4; ++choice)
+    {
+        Clipper clip;
+        clip.prepare();
+        const int delay = choice == 0 ? 0 : Clipper::latency;
+        bool exact = true;
+        for (int i = 0; i < 128; ++i)
+            exact &= clip.process (0, i == 0 ? 0.25f : 0, choice, true) == (i == delay ? 0.25f : 0);
+        check (exact, "clip rate impulse delay and unity", String (Clipper::factor (choice)) + "x");
+
+        for (int bin : { 171, 853, 1707 })
+        {
+            // Periodic at the host sample rate. Filter tails settle during the first period.
+            auto tone = sine (n, rate, rate * bin / n, 1.2f);
+            std::vector<float> spectrum (2 * n, 0);
+            float peak = 0;
+            clip.reset();
+            for (int cycle = 0; cycle < 2; ++cycle)
+                for (int i = 0; i < n; ++i)
+                {
+                    const float y = clip.process (0, tone.getSample (0, i), choice, true);
+                    spectrum[(size_t) i] = y;
+                    peak = jmax (peak, std::abs (y));
+                }
+            dsp::FFT fft (13);
+            fft.performRealOnlyForwardTransform (spectrum.data());
+            auto energy = [&] (int k)
+            {
+                const double a = spectrum[(size_t) (2 * k)], b = spectrum[(size_t) (2 * k + 1)];
+                return a * a + b * b;
+            };
+            double unwanted = 0;
+            for (int k = 1; k < n / 2; ++k)
+                if (k % bin != 0 || (k / bin) % 2 == 0) unwanted += energy (k);
+            const double alias = 10 * std::log10 (unwanted / energy (bin));
+            auto& at1x = baseline[bin == 171 ? 0 : bin == 853 ? 1 : 2];
+            if (choice == 0) at1x = alias;
+            else check (alias < at1x - 3.0, "oversampled clipping reduces folded energy",
+                        String (at1x - alias, 2) + " dB");
+            check (peak <= 1 && energy (bin) > 0.15 * n * n && std::isfinite (alias),
+                   "clip alias " + String (Clipper::factor (choice)) + "x at " + String (rate * bin / n, 2) + " Hz",
+                   String (alias, 2) + " dBc, peak " + String (peak, 4));
+        }
+
+        for (int mode : { (int) classic, (int) linearLite, (int) linearHQ })
+        {
+            OTTerProcessor p;
+            neutral (p);
+            setP (p, pid::mode, (float) mode);
+            setP (p, pid::clipRate, (float) choice);
+            setP (p, pid::clip, 1);
+            p.prepareToPlay (rate, 137);
+            AudioBuffer<float> impulse (2, n);
+            impulse.clear();
+            impulse.setSample (0, 0, 0.25f);
+            const auto result = run (p, impulse, 137);
+            const int expected = delay + (mode == classic ? 0 : (tapsForMode (mode, rate) - 1) / 2);
+            int peak = 0;
+            for (int i = 1; i < n; ++i)
+                if (std::abs (result.getSample (0, i)) > std::abs (result.getSample (0, peak))) peak = i;
+            setP (p, pid::bypass, 1);
+            run (p, impulse, 137);
+            const auto bypassed = run (p, impulse, 137);
+            check (p.getLatencySamples() == expected && peak == expected && bypassed.getSample (0, expected) == 0.25f,
+                   "clip rate alignment", String (mode) + " / " + String (choice) + " / " + String (expected));
+        }
+
+        // Confirm delay compensation across the entire signal path on non-periodic audio.
+        for (double sr : { 44100.0, 96000.0, 192000.0 })
+        {
+            OTTerProcessor p;
+            neutral (p);
+            setP (p, pid::mode, classic);
+            setP (p, pid::clipRate, (float) choice);
+            setP (p, pid::mix, 0);
+            p.prepareToPlay (sr, 191);
+            const auto x = noise (12000, 0.03f, 707);
+            const auto dry = run (p, x, 191);
+            bool original = p.getLatencySamples() == delay;
+            for (int i = delay; i < x.getNumSamples(); ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    original &= dry.getSample (ch, i) == x.getSample (ch, i - delay);
+            setP (p, pid::mix, 100);
+            setP (p, pid::delta, 1);
+            setP (p, pid::clip, 1);
+            const auto delta = run (p, x, 191);
+            const float error = delta.getMagnitude (6000, 6000);
+            check (original && error < 1.0e-5f, "oversampled Mix and Delta alignment",
+                   String (sr) + " Hz, " + String (choice) + ", " + String (error, 8));
+        }
+
+        auto tone = sine (n, rate, 1000, 1.2f);
+        double total = 0;
+        const auto start = std::chrono::steady_clock::now();
+        for (int repeat = 0; repeat < 32; ++repeat)
+            for (int i = 0; i < n; ++i)
+                for (int ch = 0; ch < 2; ++ch)
+                    total += std::abs (clip.process (ch, tone.getSample (ch, i), choice, true));
+        const double seconds = std::chrono::duration<double> (std::chrono::steady_clock::now() - start).count();
+        check (total > 0, "clip timing " + String (Clipper::factor (choice)) + "x",
+               String (seconds * 1.0e9 / (32 * n), 1) + " ns per stereo frame");
+    }
+}
+
 namespace vsott { int run (const StringArray& args); }
 
 using CrossoverResponse = std::array<std::complex<double>, numBands + 1>;
@@ -1582,6 +1692,7 @@ int main (int argc, char** argv)
     }
 
     modelChecks();
+    oversamplingChecks();
     autoGainMutedChecks();
     thresholdAutomationChecks();
     peakReadoutChecks();

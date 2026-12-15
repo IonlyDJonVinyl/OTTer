@@ -21,7 +21,7 @@ Status words:
 - [x] **Scalable UI.** 60–250 %, fixed aspect ratio, saved in the state. *Tested:* save/restore. Checked in renders at 75 % and 150 %.
 - [x] **GitHub-ready.** `.gitignore`, `.gitattributes`, JUCE as a submodule, CI (`.github/workflows/ci.yml`), `AGENTS.md`.
 
-## Code audit (inspection only, not yet measured)
+## Historical audit of v1.0 (before the milestones below)
 These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.cpp`. Each must be confirmed by a test before it is fixed.
 
 1. **Fixed in the OTT Model engine; Legacy keeps the old behaviour. Depth was a dry/wet crossfade** (`dry + depth·(wet − dry)`), but the brief requires Depth ≠ Mix.
@@ -62,7 +62,7 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 - [x] **Noise Guard** (switchable) and max upward gain.
   - Both engines apply a 0–60 dB cap before smoothstep weighting of upward gain only. Both switches default off. Legacy retains its original fade. Tested a floor sweep, quiet mid-band tone and above-transition recovery.
 - [x] **Punch Protect.**
-  - Tested rising 470 Hz tone at 0, 50 and 100 percent and settled level. No listening evaluation.
+  - Tested rising 470 Hz tone at 0, 50 and 100 percent. At 100 percent the first 2–7 ms rose 4.933 dB and the sustained difference rounded to 0.000 dB. No listening evaluation.
 - [x] **True Mix.** Original dry vs. phase-matched dry.
   - Tested exact Original Dry in all modes including input/output trim and clipping, Classic phase matching and a live ramp. Default is 100 percent wet.
 - [x] **Auto Gain v2.** Freeze, learned mode, readout.
@@ -75,5 +75,7 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
   - Tested full, partial and independent L/R processing. M/S remains independent. Default 100 percent preserves the original linked detectors.
 - [x] **Per-band controls.** Dynamics bypass, branch bypass, mute.
   - Dynamics bypass retains trim and removes dynamics and model makeup. Branch bypass keeps makeup. Mute wins over solo. Tested both engines with individual branches, solo, mute and neutral dynamics.
+### Phase 13 follow-up
+- [x] **Clip oversampling.** See [measurements](measurements/clip-oversampling.md) for aliasing, timing, delay and limits. Select 1x, 2x, 4x or 8x in Routing & gain. Only the clipper oversamples.
 ### P2 / P3
 See BRIEF.md phase 22.
