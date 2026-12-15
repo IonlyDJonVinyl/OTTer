@@ -70,7 +70,7 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 - [x] **True bypass, correct Delta.**
   - Tested internal and host bypass paths at all three latencies, ramps, Delta null and old Delta recall.
 - [x] **Thresholds.** Independent thresholds plus gap.
-  - Gap writes both existing automated thresholds around their midpoint, with centre constrained to the legal ranges. Checked bounds and gap math. Shift gives fine dragging. Main meter double-click resets both thresholds.
+  - Gap writes both existing automated thresholds around their midpoint, with centre constrained to the legal ranges. Checked bounds, gap math and automation gestures on each affected lane. Shift gives fine dragging. Main meter double-click resets both thresholds.
 - [x] **Stereo Link.**
   - Tested full, partial and independent L/R processing. M/S remains independent. Default 100 percent preserves the original linked detectors.
 - [x] **Per-band controls.** Dynamics bypass, branch bypass, mute.

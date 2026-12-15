@@ -28,6 +28,7 @@ public:
             for (int i = 0; i < 3; ++i)
             {
                 auto& slider = row.controls[i];
+                slider.setComponentID (bandId (b, i == 0 ? pid::thrUp : i == 1 ? pid::thrDown : "gap"));
                 addAndMakeVisible (slider);
                 slider.setSliderStyle (juce::Slider::LinearHorizontal);
                 slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 62, 20);
@@ -37,18 +38,18 @@ public:
                 slider.setColour (juce::Slider::thumbColourId, theme::col::cyan);
                 slider.setColour (juce::Slider::trackColourId, theme::col::cyanDeep);
                 slider.setTooltip (i == 0 ? "Upward threshold (dB)." : i == 1 ? "Downward threshold (dB)." : "Gap between thresholds, preserving centre when possible.");
-                slider.onDragStart = [this, b] { begin (rows[b]); };
+                slider.onDragStart = [this, b, i] { begin (rows[b], i); };
                 slider.onDragEnd = [this, b] { end (rows[b]); refresh(); };
                 slider.onValueChange = [this, b, i]
                 {
                     auto& r = rows[b];
-                    const bool discrete = ! r.dragging;
-                    if (discrete) begin (r);
+                    const bool discrete = r.activeControl < 0;
+                    if (discrete) begin (r, i);
                     const float down = value (r.down);
                     const float up = juce::jmin (value (r.up), down);
                     const float v = (float) r.controls[i].getValue();
-                    if (i == 0) setPair (r, juce::jmin (v, down), down);
-                    else if (i == 1) setPair (r, up, juce::jmax (v, up));
+                    if (i == 0) set (r.up, juce::jmin (v, down));
+                    else if (i == 1) set (r.down, juce::jmax (v, up));
                     else
                     {
                         const auto pair = fitThresholds ((up + down) * 0.5f, v);
@@ -110,22 +111,28 @@ private:
         juce::RangedAudioParameter* up = nullptr;
         juce::RangedAudioParameter* down = nullptr;
         FineSlider controls[3];
-        bool dragging = false;
+        int activeControl = -1;
     } rows[numBands];
     static float value (juce::RangedAudioParameter* p) { return p->convertFrom0to1 (p->getValue()); }
     static void set (juce::RangedAudioParameter* p, float v)
     {
-        p->setValueNotifyingHost (p->convertTo0to1 (p->getNormalisableRange().snapToLegalValue (v)));
+        const float normalised = p->convertTo0to1 (v);
+        if (normalised != p->getValue())
+            p->setValueNotifyingHost (normalised);
     }
-    static void begin (Row& r)
+    static void begin (Row& r, int control)
     {
-        if (r.dragging) return;
-        r.dragging = true; r.up->beginChangeGesture(); r.down->beginChangeGesture();
+        if (r.activeControl >= 0) return;
+        r.activeControl = control;
+        if (control != 1) r.up->beginChangeGesture();
+        if (control != 0) r.down->beginChangeGesture();
     }
     static void end (Row& r)
     {
-        if (! r.dragging) return;
-        r.up->endChangeGesture(); r.down->endChangeGesture(); r.dragging = false;
+        if (r.activeControl < 0) return;
+        if (r.activeControl != 1) r.up->endChangeGesture();
+        if (r.activeControl != 0) r.down->endChangeGesture();
+        r.activeControl = -1;
     }
     static void setPair (Row& r, float up, float down)
     {
@@ -137,7 +144,7 @@ private:
     {
         for (auto& r : rows)
         {
-            if (r.dragging) continue;
+            if (r.activeControl >= 0) continue;
             const float down = value (r.down), up = juce::jmin (value (r.up), down);
             r.controls[0].setValue (up, juce::dontSendNotification);
             r.controls[1].setValue (down, juce::dontSendNotification);

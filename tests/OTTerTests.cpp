@@ -1023,6 +1023,81 @@ static void peakReadoutChecks()
            String (separation, 2) + " dB");
 }
 
+static void thresholdAutomationChecks()
+{
+    struct Listener : AudioProcessorParameter::Listener
+    {
+        void parameterValueChanged (int, float) override { ++writes; }
+        void parameterGestureChanged (int, bool starts) override { ++(starts ? begins : ends); }
+        int writes = 0, begins = 0, ends = 0;
+    } upEvents, downEvents;
+
+    OTTerProcessor p;
+    const auto upId = bandId (0, pid::thrUp), downId = bandId (0, pid::thrDown);
+    auto* up = p.apvts.getParameter (upId);
+    auto* down = p.apvts.getParameter (downId);
+    // Independent host automation can leave the raw upward threshold above Down.
+    setP (p, upId, -20.0f);
+    setP (p, downId, -35.0f);
+    ui::Thresholds panel (p.apvts);
+    auto* downEditor = dynamic_cast<Slider*> (panel.findChildWithID (downId));
+    auto* gapEditor = dynamic_cast<Slider*> (panel.findChildWithID (bandId (0, "gap")));
+    if (downEditor == nullptr || gapEditor == nullptr)
+    {
+        check (false, "threshold controls publish host gestures", "missing Down or Gap slider");
+        return;
+    }
+
+    up->addListener (&upEvents);
+    down->addListener (&downEvents);
+    downEditor->onDragStart();
+    downEditor->setValue (-28.0, sendNotificationSync);
+    downEditor->onDragEnd();
+    const float rawUp = p.apvts.getRawParameterValue (upId)->load();
+    const float rawDown = p.apvts.getRawParameterValue (downId)->load();
+    const bool independent = upEvents.writes == 0 && upEvents.begins == 0 && upEvents.ends == 0
+                          && downEvents.writes == 1 && downEvents.begins == 1 && downEvents.ends == 1
+                          && std::abs (rawUp + 20.0f) < 0.01f && std::abs (rawDown + 28.0f) < 0.01f;
+
+    gapEditor->setValue (10.0, sendNotificationSync);
+    const bool paired = upEvents.writes == 1 && upEvents.begins == 1 && upEvents.ends == 1
+                     && downEvents.writes == 2 && downEvents.begins == 2 && downEvents.ends == 2;
+    up->removeListener (&upEvents);
+    down->removeListener (&downEvents);
+    check (independent && paired, "individual thresholds and gap publish the right automation lanes",
+           "Down writes only Down; Gap writes both");
+}
+
+static void autoGainMutedChecks()
+{
+    constexpr double rate = 48000.0;
+    // Dry power is above the input gate, but 24 dB attenuation puts wet below it.
+    const auto tone = sine (72000, rate, 380.0, 0.00022f);
+    for (int mode : { (int) autoAdaptive, (int) autoLearn })
+    {
+        OTTerProcessor p;
+        neutral (p);
+        setP (p, pid::mode, (float) linearLite);
+        setP (p, pid::autoGain, 1.0f);
+        setP (p, pid::automode, (float) mode);
+        for (int b = 0; b < numBands; ++b)
+        {
+            setP (p, bandId (b, pid::gain), -24.0f);
+            setP (p, bandId (b, pid::mute), 1.0f);
+        }
+        p.prepareToPlay (rate, 512);
+        run (p, tone);
+        const float muted = p.meters.autoGainDb.load();
+        for (int b = 0; b < numBands; ++b)
+            setP (p, bandId (b, pid::mute), 0.0f);
+        run (p, tone);
+        const float attenuated = p.meters.autoGainDb.load();
+        check (std::abs (muted) < 0.01f && attenuated > 23.8f,
+               "Auto Gain skips muted output and measures very quiet output",
+               String (muted, 2) + " / " + String (attenuated, 2) + " dB, mode " + String (mode));
+    }
+}
+
 namespace vsott { int run (const StringArray& args); }
 
 using CrossoverResponse = std::array<std::complex<double>, numBands + 1>;
@@ -1507,6 +1582,8 @@ int main (int argc, char** argv)
     }
 
     modelChecks();
+    autoGainMutedChecks();
+    thresholdAutomationChecks();
     peakReadoutChecks();
     parameterOrderChecks();
     bandBranchesChecks();

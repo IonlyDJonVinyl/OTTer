@@ -203,8 +203,8 @@ void BandMeter::mouseDown (const MouseEvent& e)
     }
     dragDown = valueOf (pDown);
     dragUp = jmin (valueOf (pUp), dragDown);
-    pDown->beginChangeGesture();
-    pUp->beginChangeGesture();
+    if (dragging != 2) pDown->beginChangeGesture();
+    if (dragging != 1) pUp->beginChangeGesture();
     if (dragging != 3 && ! e.mods.isShiftDown()) mouseDrag (e);
 }
 
@@ -236,8 +236,8 @@ void BandMeter::mouseUp (const MouseEvent&)
 {
     if (dragging != 0)
     {
-        pDown->endChangeGesture();
-        pUp->endChangeGesture();
+        if (dragging != 2) pDown->endChangeGesture();
+        if (dragging != 1) pUp->endChangeGesture();
     }
     dragging = 0;
     repaint();

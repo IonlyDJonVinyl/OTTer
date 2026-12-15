@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Individual threshold edits notify only their own host automation lane. Auto Gain ignores muted wet output while still measuring heavy attenuation.
 - Replaced gain trails with labelled peak values on hover. The white marker is the band output peak before solo or mute. The detector hold marker appears after a 1 dB fall.
 - New per-band Depth and bypass controls, with 20 ms dynamics ramps and 2 ms solo/mute fades. Legacy branch changes still follow its combined gain release.
 - Added a smoothed Stereo Link control to Routing & gain. The OTT Model uses shared mean-square detection at full link and Legacy retains its peak link.

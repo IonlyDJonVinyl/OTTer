@@ -878,9 +878,13 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
     float adaptiveDb = adaptiveAutoGainDb.load (std::memory_order_relaxed);
     float learnedDb = learnedAutoGainDb.load (std::memory_order_relaxed);
     const float targetDb = autoMode == autoAdaptive ? adaptiveDb : learnedDb;
-    autoSm.setTargetValue (Decibels::decibelsToGain (autoOn ? targetDb : 0.0f));
+    const float targetGain = Decibels::decibelsToGain (autoOn ? targetDb : 0.0f);
+    // Tiny detector drift must not keep restarting a 300 ms linear ramp.
+    if (! trackAutoGain || std::abs (targetGain - autoSm.getTargetValue()) > 0.001f * targetGain)
+        autoSm.setTargetValue (targetGain);
 
-    bool hasSignal = false;
+    bool hasDrySignal = false, hasWetSignal = false;
+    float nextMsDry = msDry, nextMsOut = msOut;
     double dryEnergy = 0.0, wetEnergy = 0.0;
     float outPk = 0.0f;
     for (int i = 0; i < n; ++i)
@@ -905,7 +909,8 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         {
             const float drySquare = 0.5f * (dry[0][i] * dry[0][i] + dry[1][i] * dry[1][i]);
             const float wetSquare = 0.5f * (ol * ol + orr * orr);
-            hasSignal |= drySquare > 1.0e-8f;
+            hasDrySignal |= drySquare > 1.0e-8f;
+            hasWetSignal |= wetSquare > 0.0f;
             if (autoMode == autoLearn)
             {
                 dryEnergy += drySquare;
@@ -913,8 +918,8 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
             }
             else
             {
-                msDry += (1.0f - autoCoef) * (drySquare - msDry);
-                msOut += (1.0f - autoCoef) * (wetSquare - msOut);
+                nextMsDry += (1.0f - autoCoef) * (drySquare - nextMsDry);
+                nextMsOut += (1.0f - autoCoef) * (wetSquare - nextMsOut);
             }
         }
 
@@ -957,11 +962,13 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         if (numCh > 1) io[1][i] = orr;
     }
 
-    if (hasSignal)
+    // A completely muted wet path gives no valid gain comparison. Accept any
+    // nonzero wet signal so legitimate heavy attenuation still gets measured.
+    if (hasDrySignal && hasWetSignal)
     {
         auto compensation = [] (double dry, double wet)
         {
-            return (float) jlimit (-24.0, 24.0, 10.0 * std::log10 ((dry + 1.0e-12) / (wet + 1.0e-12)));
+            return (float) jlimit (-24.0, 24.0, 10.0 * std::log10 ((dry + 1.0e-20) / (wet + 1.0e-20)));
         };
         if (autoMode == autoLearn)
         {
@@ -970,10 +977,13 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
             learnedAutoGainDb.compare_exchange_strong (learnedDb, compensation (learnDryEnergy, learnWetEnergy),
                                                        std::memory_order_relaxed);
         }
-        else if (msDry > 1.0e-8f)
+        else
         {
-            adaptiveAutoGainDb.compare_exchange_strong (adaptiveDb, compensation (msDry, msOut),
-                                                        std::memory_order_relaxed);
+            msDry = nextMsDry;
+            msOut = nextMsOut;
+            if (msDry > 1.0e-8f)
+                adaptiveAutoGainDb.compare_exchange_strong (adaptiveDb, compensation (msDry, msOut),
+                                                            std::memory_order_relaxed);
         }
     }
     meters.autoGainDb.store (Decibels::gainToDecibels (autoSm.getCurrentValue()), std::memory_order_relaxed);
