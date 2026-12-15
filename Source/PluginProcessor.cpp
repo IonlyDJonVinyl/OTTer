@@ -299,6 +299,8 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     sideTrimRamp.setCurrentAndTargetValue (Decibels::decibelsToGain (pSideTrim->load()));
 
     bypassSm.reset (sr, 0.02);
+    preparedSampleRate.store ((float) sampleRate, std::memory_order_relaxed);
+    lastHostBlock.store (0, std::memory_order_relaxed);
     prepareAudition();
     bypassSm.setCurrentAndTargetValue (0.0f);
     mixSm.reset (sr, 0.02);
@@ -547,7 +549,8 @@ void OTTerProcessor::setParam (const String& id, float v)
 StringArray OTTerProcessor::getPresetNames()
 {
     return { "Init (OTT-ish)", "Absolutely Cooked", "Subtle Otter", "Glue Bus",
-             "Hi-hat Sizzle", "Bass Enforcer", "What Does It Even Do? (Delta)" };
+             "Hi-hat Sizzle", "Bass Enforcer", "What Does It Even Do? (Delta)",
+             "Clean Bus", "Punchy Drums", "Cooked Parallel" };
 }
 
 void OTTerProcessor::applyPreset (int index)
@@ -610,9 +613,87 @@ void OTTerProcessor::applyPreset (int index)
         case 6: // Delta
             setParam (pid::delta, 1.0f);
             break;
+        case 7:
+            applyCharacter (1);
+            setParam (pid::autoGain, 1.0f);
+            break;
+        case 8:
+            applyCharacter (2);
+            setParam (pid::outGain, -3.0f);
+            break;
+        case 9:
+            applyCharacter (3);
+            setParam (pid::mix, 45.0f);
+            setParam (pid::clip, 1.0f);
+            setParam (pid::outGain, -3.0f);
+            break;
         default:
             break;
     }
+}
+
+void OTTerProcessor::applyCharacter (int index)
+{
+    using namespace otter;
+    if (index < 0 || index > 3) return;
+    auto restore = [this] (const String& id)
+    {
+        if (auto* p = apvts.getParameter (id))
+            setParam (id, p->convertFrom0to1 (p->getDefaultValue()));
+    };
+    for (const auto* id : { pid::engine, pid::depth, pid::time, pid::upward, pid::downward,
+                            pid::guard, pid::limitUp, pid::maxUp, pid::noiseFloor, pid::noiseRange,
+                            pid::punch, pid::onset, pid::recovery, pid::adaptiveRelease, pid::subAmount,
+                            pid::subFrequency, pid::stereolink })
+        restore (id);
+    for (int band = 0; band < numBands; ++band)
+        for (const auto* field : { pid::thrDown, pid::thrUp, pid::downAmt, pid::upAmt,
+                                   pid::attack, pid::release, pid::bandDepth, pid::gain,
+                                   pid::dynBypass, pid::upBypass, pid::downBypass, pid::detector,
+                                   pid::upKnee, pid::downKnee, pid::maxReduction })
+            restore (bandId (band, field));
+
+    switch (index)
+    {
+        case 1:
+            setParam (pid::depth, 34.0f);
+            setParam (pid::upward, 55.0f);
+            setParam (pid::downward, 55.0f);
+            setParam (pid::guard, 1.0f);
+            setParam (pid::limitUp, 1.0f);
+            setParam (pid::maxUp, 12.0f);
+            break;
+        case 2:
+            setParam (pid::depth, 64.0f);
+            setParam (pid::upward, 40.0f);
+            setParam (pid::punch, 60.0f);
+            setParam (pid::subAmount, 25.0f);
+            break;
+        case 3:
+            setParam (pid::time, timeParamFromPercent (65.0f));
+            for (int band = 0; band < numBands; ++band)
+            {
+                setParam (bandId (band, pid::thrUp), -39.0f);
+                setParam (bandId (band, pid::thrDown), -39.0f);
+            }
+            break;
+        default:
+            break;
+    }
+}
+
+void OTTerProcessor::requestCharacter (int index)
+{
+    queueAuditionChange ([this, index]
+    {
+        if (otterMode) setOtterMode (false);
+        const auto before = apvts.copyState();
+        parameterUndo.beginNewTransaction ("Apply character");
+        applyCharacter (index);
+        recordParameterChanges (before);
+        (void) apvts.copyState();
+        parameterUndo.beginNewTransaction();
+    });
 }
 
 void OTTerProcessor::setOtterMode (bool on)
@@ -654,6 +735,7 @@ void OTTerProcessor::processAudio (AudioBuffer<float>& buffer, bool hostBypassed
         buffer.clear (c, 0, buffer.getNumSamples());
 
     const int total = buffer.getNumSamples();
+    lastHostBlock.store (total, std::memory_order_relaxed);
     for (int start = 0; start < total;)
     {
         const int count = jmin (maxBlock, total - start);

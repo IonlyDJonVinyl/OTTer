@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Added live host and signal diagnostics to the Nerd Zone Lab.
+- Added Classic, Clean, Punchy and Absolutely Cooked dynamics starting points plus three factory presets. Characters preserve crossover, Mix and output routing.
 - Added persistent A/B settings, copy, parameter Undo/Redo and optional RMS matching. Comparison and preset changes ramp through aligned dry audio. Stop playback for changes that affect latency.
 - Added custom upward/downward knees, maximum branch reduction and Mid and Side trim. The custom span stays within Threshold Gap. Zero keeps native processing.
 - Added an OTT Model Detection page with per-band Model, Peak, RMS and Hybrid selection and optional program-dependent Adaptive Release. The Time control still determines the nominal release. Legacy (v1.0) retains its own detector and timing.

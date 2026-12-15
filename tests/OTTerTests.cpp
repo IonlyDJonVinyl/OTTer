@@ -2163,6 +2163,44 @@ static void auditionChecks()
     }
 }
 
+static void characterChecks()
+{
+    OTTerProcessor p;
+    auto value = [&p] (const char* id) { return p.apvts.getRawParameterValue (id)->load(); };
+    setP (p, pid::mode, classic);
+    setP (p, pid::mix, 42);
+    setP (p, pid::clipRate, 2);
+    p.applyCharacter (1);
+    const bool clean = value (pid::guard) == 1 && value (pid::maxUp) == 12 && value (pid::mode) == classic
+                    && value (pid::mix) == 42 && value (pid::clipRate) == 2;
+    p.applyCharacter (2);
+    const bool punch = value (pid::guard) == 0 && value (pid::punch) == 60 && value (pid::subAmount) == 25;
+    p.applyCharacter (3);
+    const bool cooked = value (pid::depth) == 100 && value (pid::subAmount) == 0;
+    p.applyCharacter (0);
+    check (clean && punch && cooked && value (pid::punch) == 0 && value (pid::subAmount) == 0
+               && value (pid::mode) == classic && value (pid::mix) == 42 && value (pid::clipRate) == 2,
+           "Character starting points restore dynamics and preserve routing",
+           "four configurations, Classic disables extras");
+}
+
+static void diagnosticTapChecks()
+{
+    OTTerProcessor p;
+    neutral (p);
+    setP (p, pid::mode, classic);
+    setP (p, pid::outGain, -6);
+    p.prepareToPlay (48000, 127);
+    const auto input = sine (32000, 48000, 500.0, 0.25f);
+    const auto processed = run (p, input, 32000);
+    const auto inPeak = p.meters.in.exchange (-120.0f);
+    const auto outPeak = p.meters.out.exchange (-120.0f);
+    check (p.preparedSampleRate.load() == 48000 && p.lastHostBlock.load() == 32000 && std::abs (inPeak + 12.0412f) < 0.01f
+               && std::abs (outPeak - Decibels::gainToDecibels (processed.getMagnitude (0, 32000))) < 0.01f,
+           "Lab peak taps and host callback size reflect actual processing",
+           String (inPeak, 3) + " dBFS input, " + String (outPeak, 3) + " dBFS output");
+}
+
 int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI init;
@@ -2485,6 +2523,8 @@ int main (int argc, char** argv)
     firChecks();
     meterChecks();
     benchmarkStatisticsCheck();
+    diagnosticTapChecks();
+    characterChecks();
     auditionChecks();
     checkSubIsolation();
 

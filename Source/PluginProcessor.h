@@ -146,6 +146,8 @@ public:
 
     // Editor actions enter on the message thread.
     void requestPreset (int index);
+    void requestCharacter (int index);
+    void applyCharacter (int index);
     void queueAuditionChange (std::function<void()> action);
     void selectComparison (int slot);
     void copyComparison (int from);
@@ -165,6 +167,8 @@ public:
         std::atomic<float> in { -120.0f }, out { -120.0f }, autoGainDb { 0.0f };
         Meters() { for (int b = 0; b < otter::numBands; ++b) { bandUp[b] = bandDown[b] = 0.0f; bandDet[b] = -120.0f; bandOut[b] = -120.0f; } }
     } meters;
+    std::atomic<int> lastHostBlock { 0 };
+    std::atomic<float> preparedSampleRate { 0 };
 
 private:
     void timerCallback() override;

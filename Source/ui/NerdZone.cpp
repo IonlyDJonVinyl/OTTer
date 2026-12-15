@@ -1,6 +1,7 @@
 #include "NerdZone.h"
 #include "BandControls.h"
 #include "AuditionPanel.h"
+#include "LabPanel.h"
 #include "Thresholds.h"
 #include "Layout.h"
 #include "../PluginProcessor.h"
@@ -133,6 +134,36 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     comparison->getProperties().set ("tab", 8);
     comparison->setBounds (14, 212, 288, 365);
     addChildComponent (comparison);
+    page.addItem ("Characters", 9);
+    const StringArray characters { "Classic", "Clean", "Punchy", "Absolutely Cooked" };
+    constexpr const char* descriptions[] = { "Reset dynamics to the OTT Model defaults.",
+        "Lighter dynamics with Noise Guard and a 12 dB cap.",
+        "Less upward gain, with Punch and Sub Protect.",
+        "Full strength with tight thresholds." };
+    for (int i = 0; i < characters.size(); ++i)
+    {
+        auto* button = new TextButton (characters[i]);
+        button->setTitle (characters[i]);
+        button->setTooltip (descriptions[i]);
+        button->setColour (TextButton::buttonColourId, col::panel);
+        button->onClick = [this, i] { proc.requestCharacter (i); };
+        button->getProperties().set ("tab", 9);
+        button->setBounds (14, 212 + i * 74, 288, 32);
+        controls.add (button);
+        addChildComponent (button);
+        auto* detail = new Label ({}, descriptions[i]);
+        detail->setFont (font (12.0f));
+        detail->setColour (Label::textColourId, col::textDim);
+        detail->getProperties().set ("tab", 9);
+        detail->setBounds (14, 246 + i * 74, 288, 28);
+        controls.add (detail);
+        addChildComponent (detail);
+    }
+    page.addItem ("Lab", 10);
+    auto* lab = controls.add (new LabPanel (proc));
+    lab->getProperties().set ("tab", 10);
+    lab->setBounds (14, 212, 288, 365);
+    addChildComponent (lab);
     refreshReadouts();
     showPage();
 }
@@ -192,6 +223,11 @@ void NerdZone::refreshReadouts()
     String a = proc.apvts.getRawParameterValue (pid::autoGain)->load() > 0.5f ? fmtDb (ag) : String ("off");
     static const char* modeNames[] = { "Linear Phase HQ", "Linear Phase Lite", "Classic" };
     String m = modeNames[jlimit (0, 2, (int) proc.apvts.getRawParameterValue (pid::mode)->load())];
+
+    if (page.getSelectedId() == 10)
+        for (auto* control : controls)
+            if (auto* lab = dynamic_cast<LabPanel*> (control))
+                lab->refresh();
 
     if (l != latencyText || a != autoGainText || m != modeText)
     {
