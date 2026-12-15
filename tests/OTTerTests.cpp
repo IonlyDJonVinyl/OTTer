@@ -1009,6 +1009,20 @@ static void parameterOrderChecks()
     check (ordered, "v2 parameter IDs and indices preserved", String (ids.size()) + " original controls");
 }
 
+static void peakReadoutChecks()
+{
+    OTTerProcessor p;
+    setP (p, pid::mode, classic);
+    neutral (p);
+    setP (p, bandId (1, pid::gain), 18.0f);
+    p.prepareToPlay (48000, 512);
+    run (p, sine (48000, 48000, 470, 0.02f));
+    const auto separation = p.meters.bandOut[1].load() - p.meters.bandDet[1].load();
+    check (separation > 17.0f && p.meters.bandUp[1].load() == 0 && p.meters.bandDown[1].load() == 0,
+           "band trim separates output and detector without creating dynamics activity",
+           String (separation, 2) + " dB");
+}
+
 namespace vsott { int run (const StringArray& args); }
 
 using CrossoverResponse = std::array<std::complex<double>, numBands + 1>;
@@ -1493,6 +1507,7 @@ int main (int argc, char** argv)
     }
 
     modelChecks();
+    peakReadoutChecks();
     parameterOrderChecks();
     bandBranchesChecks();
     bandControlsChecks();

@@ -12,7 +12,7 @@ OTTerView::OTTerView (OTTerProcessor& p)
       autoChip ("AUTO GAIN", "Keeps the output as loud as the input, so louder never fools you into 'better'."),
       clipChip ("CLIP", "Soft clipper on the output. Transparent below -1 dBFS, never above 0 dBFS."),
       deltaChip ("DELTA", "Hear only the difference: exactly what OTTer adds or removes."),
-      nerdChip ("NERD ZONE", "Per-band upward/downward depth, attack and release. Plus the crossover knobs.", true),
+      nerdChip ("NERD ZONE", "Crossovers, protection, routing, thresholds and band controls.", true),
       nerdZone (p)
 {
     setLookAndFeel (&lnf);

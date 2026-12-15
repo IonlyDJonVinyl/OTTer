@@ -13,7 +13,7 @@ BandMeter::BandMeter (AudioProcessorValueTreeState& state, int band)
     pUp   = state.getParameter (bandId (band, pid::thrUp));
     setTooltip (String::fromUTF8 ("Orange edge: downward threshold, everything above it gets pushed down.\n"
                                   "Teal edge: upward threshold, everything below it gets pulled up.\n"
-                                  "Cyan line: upward gain; orange line: downward gain reduction. White marker: band output peak.\n"
+                                  "Bar: detector level. White marker: output peak before solo or mute. Hover for gain peaks.\n"
                                   "Legacy shows signed net dynamics gain. Drag the gap to move both thresholds. Shift for fine adjustment. Double-click to reset."));
 }
 
@@ -120,21 +120,12 @@ void BandMeter::paint (Graphics& g)
         g.fillRoundedRectangle (bar, 2.0f);
     }
 
-    // peak hold
-    if (peak > minDb)
+    // Show held detector peaks only when they have separated from the bar.
+    if (peak > minDb && peak > det + 1.0f)
     {
         const float xp = xFor (peak);
         g.setColour (col::cyan.withAlpha (0.9f));
         g.fillRect (xp - 1.0f, cy - 7.0f, 2.0f, 14.0f);
-    }
-
-    // Branch activity in dB, anchored at the detector; output is a separate peak.
-    if (det > minDb)
-    {
-        g.setColour (col::cyan.withAlpha (0.8f));
-        g.fillRect (Rectangle<float> (xl, cy + 6.0f, jmax (0.0f, xFor (det + up) - xl), 2.0f));
-        g.setColour (col::orange.withAlpha (0.8f));
-        g.fillRect (Rectangle<float> (xFor (det - down), cy + 9.0f, jmax (0.0f, xl - xFor (det - down)), 2.0f));
     }
 
     // output marker
@@ -162,13 +153,30 @@ void BandMeter::paint (Graphics& g)
     drawEdge (xu, col::cyan.interpolatedWith (col::upZone, 0.25f), active == 2);
     drawEdge (xd, col::orange, active == 1);
 
+    // Detector, output and gain extrema need not come from the same sample.
+    // Never draw a gain vector starting at an unrelated detector peak.
+    if (isMouseOver() && active == 0 && det > minDb)
+    {
+        g.setFont (font (11.0f, Weight::semibold));
+        auto gain = [&] (float x, Colour colour, const String& label, float value)
+        {
+            const Rectangle<float> box (x, r.getBottom() - 15.0f, 92.0f, 14.0f);
+            g.setColour (col::wellDeep.withAlpha (0.9f));
+            g.fillRoundedRectangle (box, 3.0f);
+            g.setColour (colour);
+            g.drawText (label + String (value, 1) + " dB", box, Justification::centred, false);
+        };
+        gain (r.getX() + 4.0f, col::cyan, "UP  +", up);
+        gain (r.getRight() - 96.0f, col::orange, "DOWN  -", down);
+    }
+
     if (active == 1 || active == 2)
     {
         const bool down = active == 1;
         const float x = down ? xd : xu;
         const String txt = String (down ? valueOf (pDown) : jmin (valueOf (pUp), valueOf (pDown)), 1) + " dB";
         g.setFont (font (11.0f, Weight::semibold));
-        const auto tag = Rectangle<float> (down ? x + 5.0f : x - 55.0f, r.getY() + 3.0f, 50.0f, 15.0f);
+        const auto tag = Rectangle<float> (jlimit (r.getX(), r.getRight() - 50.0f, down ? x + 5.0f : x - 55.0f), r.getY() + 3.0f, 50.0f, 15.0f);
         g.setColour (col::wellDeep.withAlpha (0.85f));
         g.fillRoundedRectangle (tag, 2.5f);
         g.setColour (down ? col::orange : col::cyan);

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Replaced gain trails with labelled peak values on hover. The white marker is the band output peak before solo or mute. The detector hold marker appears after a 1 dB fall.
 - New per-band Depth and bypass controls, with 20 ms dynamics ramps and 2 ms solo/mute fades. Legacy branch changes still follow its combined gain release.
 - Added a smoothed Stereo Link control to Routing & gain. The OTT Model uses shared mean-square detection at full link and Legacy retains its peak link.
 - Added editable per-band Up, Down and Gap controls and linked dragging between meter edges. The display follows the clamped threshold order used by the detector.
