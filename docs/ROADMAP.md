@@ -78,7 +78,7 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 ### Phase 13 follow-up
 - [x] **Clip oversampling.** See [measurements](measurements/clip-oversampling.md) for aliasing, timing, delay and limits. Select 1x, 2x, 4x or 8x in Routing & gain. Only the clipper oversamples.
 ### Phase 21 follow-up
-- [x] **Whole-processor benchmark.** [Measured](PERFORMANCE_BENCHMARKS.md) at 48 and 96 kHz, three block sizes, all crossover modes, live FIR handoff and all clip rates. Heap tracing and multi-instance profiling remain open.
+- [x] **Whole-processor benchmark.** [Measured](PERFORMANCE_BENCHMARKS.md) at 48 and 96 kHz, three block sizes, all crossover modes, live FIR handoff and all clip rates. Serial profiling now covers 1, 4 and 8 instances with default and protected settings. See [Debug CRT coverage](REALTIME.md) for the separate heap check.
 ### P2 / P3
 - [x] **Sub Protect.** An optional complementary correction inside LOW, with Amount and frequency in Protection. [Measured and tested](measurements/sub-protect.md).
 - [x] **A/B and Undo/Redo.** Compare page holds two project-persistent settings slots with directional copy and edit history. Optional RMS matching compares each processed setting to the aligned input.

@@ -1,0 +1,1471 @@
+{
+
+  "schema": 1,
+
+  "os": "Windows 11",
+
+  "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+
+  "logical_cpus": 16,
+
+  "physical_cores": 8,
+
+  "compiler": "MSVC 195035721",
+
+  "debug": false,
+
+  "fixtures": "synthetic stereo kick, sine and noise",
+
+  "schedule": "sequential instances on one thread per audio block",
+
+  "input_offsets": "staggered evenly over the source loop",
+
+  "profile": "default",
+
+  "timestamp": "2026-12-16T10:55:20.503+01:00",
+
+  "results": [
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 23.061067,
+
+      "p95_us": 27.0,
+
+      "p99_us": 30.7,
+
+      "max_us": 251.2,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 2.3025,
+
+      "max_budget_pct": 18.84,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 83.873733,
+
+      "p95_us": 111.4,
+
+      "p99_us": 267.6,
+
+      "max_us": 335.1,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 20.07,
+
+      "max_budget_pct": 25.1325,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 241.678667,
+
+      "p95_us": 328.1,
+
+      "p99_us": 582.9,
+
+      "max_us": 1190.3,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 43.7175,
+
+      "max_budget_pct": 89.2725,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 68.973467,
+
+      "p95_us": 86.4,
+
+      "p99_us": 149.1,
+
+      "max_us": 439.5,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 11.1825,
+
+      "max_budget_pct": 32.9625,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 511
+
+    },
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 295.6008,
+
+      "p95_us": 457.3,
+
+      "p99_us": 653.3,
+
+      "max_us": 892.3,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 48.9975,
+
+      "max_budget_pct": 66.9225,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 511
+
+    },
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 476.8472,
+
+      "p95_us": 677.9,
+
+      "p99_us": 814.9,
+
+      "max_us": 1156.3,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 61.1175,
+
+      "max_budget_pct": 86.7225,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 511
+
+    },
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 63.012267,
+
+      "p95_us": 81.9,
+
+      "p99_us": 137.8,
+
+      "max_us": 269.4,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 10.335,
+
+      "max_budget_pct": 20.205,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 2047
+
+    },
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 263.778267,
+
+      "p95_us": 359.5,
+
+      "p99_us": 533.2,
+
+      "max_us": 792.5,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 39.99,
+
+      "max_budget_pct": 59.4375,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 2047
+
+    },
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 545.111067,
+
+      "p95_us": 805.1,
+
+      "p99_us": 1075.0,
+
+      "max_us": 1431.6,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 2,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 80.625,
+
+      "max_budget_pct": 107.37,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 2047
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 69.633398,
+
+      "p95_us": 127.8,
+
+      "p99_us": 187.1,
+
+      "max_us": 256.0,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 3.508125,
+
+      "max_budget_pct": 4.8,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 258.818359,
+
+      "p95_us": 367.3,
+
+      "p99_us": 591.7,
+
+      "max_us": 717.2,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 11.094375,
+
+      "max_budget_pct": 13.4475,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 574.676172,
+
+      "p95_us": 801.5,
+
+      "p99_us": 998.5,
+
+      "max_us": 1318.1,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 18.721875,
+
+      "max_budget_pct": 24.714375,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 238.210352,
+
+      "p95_us": 368.6,
+
+      "p99_us": 495.3,
+
+      "max_us": 585.8,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 9.286875,
+
+      "max_budget_pct": 10.98375,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 511
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 1144.539258,
+
+      "p95_us": 1423.6,
+
+      "p99_us": 1604.5,
+
+      "max_us": 1709.8,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 30.084375,
+
+      "max_budget_pct": 32.05875,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 511
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 2070.101953,
+
+      "p95_us": 2499.1,
+
+      "p99_us": 2805.5,
+
+      "max_us": 3073.7,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 52.603125,
+
+      "max_budget_pct": 57.631875,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 511
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 252.262695,
+
+      "p95_us": 367.1,
+
+      "p99_us": 493.1,
+
+      "max_us": 591.0,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 9.245625,
+
+      "max_budget_pct": 11.08125,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 2047
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 1086.585938,
+
+      "p95_us": 1391.6,
+
+      "p99_us": 1672.2,
+
+      "max_us": 2166.5,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 31.35375,
+
+      "max_budget_pct": 40.621875,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 2047
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 2655.825781,
+
+      "p95_us": 3370.1,
+
+      "p99_us": 3876.2,
+
+      "max_us": 5446.8,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 1,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 72.67875,
+
+      "max_budget_pct": 102.1275,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 2047
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 21.736267,
+
+      "p95_us": 28.0,
+
+      "p99_us": 32.6,
+
+      "max_us": 285.3,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 4.89,
+
+      "max_budget_pct": 42.795,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 89.702333,
+
+      "p95_us": 117.4,
+
+      "p99_us": 289.3,
+
+      "max_us": 454.3,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 43.395,
+
+      "max_budget_pct": 68.145,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 188.440067,
+
+      "p95_us": 281.5,
+
+      "p99_us": 451.3,
+
+      "max_us": 512.4,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 67.695,
+
+      "max_budget_pct": 76.86,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 69.036667,
+
+      "p95_us": 104.2,
+
+      "p99_us": 196.3,
+
+      "max_us": 376.8,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 29.445,
+
+      "max_budget_pct": 56.52,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 1023
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 272.4184,
+
+      "p95_us": 409.6,
+
+      "p99_us": 587.8,
+
+      "max_us": 827.9,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 8,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 88.17,
+
+      "max_budget_pct": 124.185,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 1023
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 575.951867,
+
+      "p95_us": 836.4,
+
+      "p99_us": 1013.6,
+
+      "max_us": 1334.7,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 365,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 152.04,
+
+      "max_budget_pct": 200.205,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 1023
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 85.566667,
+
+      "p95_us": 129.9,
+
+      "p99_us": 181.6,
+
+      "max_us": 427.1,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 27.24,
+
+      "max_budget_pct": 64.065,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 4095
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 422.376067,
+
+      "p95_us": 777.5,
+
+      "p99_us": 1004.3,
+
+      "max_us": 1493.5,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 140,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 150.645,
+
+      "max_budget_pct": 224.025,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 4095
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 605.6052,
+
+      "p95_us": 1017.4,
+
+      "p99_us": 1260.2,
+
+      "max_us": 1677.0,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 543,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 189.03,
+
+      "max_budget_pct": 251.55,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 4095
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 60.003906,
+
+      "p95_us": 78.4,
+
+      "p99_us": 149.2,
+
+      "max_us": 240.2,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 5.595,
+
+      "max_budget_pct": 9.0075,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 245.782617,
+
+      "p95_us": 338.2,
+
+      "p99_us": 520.5,
+
+      "max_us": 758.0,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 19.51875,
+
+      "max_budget_pct": 28.425,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 497.36582,
+
+      "p95_us": 688.8,
+
+      "p99_us": 956.9,
+
+      "max_us": 1303.8,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 35.88375,
+
+      "max_budget_pct": 48.8925,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 247.75293,
+
+      "p95_us": 344.9,
+
+      "p99_us": 560.5,
+
+      "max_us": 659.2,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 21.01875,
+
+      "max_budget_pct": 24.72,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 1023
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 1045.48125,
+
+      "p95_us": 1337.0,
+
+      "p99_us": 1575.0,
+
+      "max_us": 1708.8,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 59.0625,
+
+      "max_budget_pct": 64.08,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 1023
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 2197.660742,
+
+      "p95_us": 2879.7,
+
+      "p99_us": 3599.5,
+
+      "max_us": 4999.5,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 49,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 134.98125,
+
+      "max_budget_pct": 187.48125,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 1023
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 343.605469,
+
+      "p95_us": 508.0,
+
+      "p99_us": 675.0,
+
+      "max_us": 780.0,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 25.3125,
+
+      "max_budget_pct": 29.25,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 4095
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 1153.380859,
+
+      "p95_us": 1558.9,
+
+      "p99_us": 2022.7,
+
+      "max_us": 2524.7,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 75.85125,
+
+      "max_budget_pct": 94.67625,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 4095
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 2959.411719,
+
+      "p95_us": 3647.7,
+
+      "p99_us": 4107.3,
+
+      "max_us": 4426.3,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 356,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 154.02375,
+
+      "max_budget_pct": 165.98625,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 4095
+
+    }
+
+  ]
+
+}

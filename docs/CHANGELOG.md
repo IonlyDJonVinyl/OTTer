@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added optional serial multi-instance benchmarking and a Windows Debug CRT callback heap check. Published local benchmark results and heap coverage.
 - Added an optional Xfer OTT 1.37 static fit, measured against the installed VST3. The 1.3.1 model remains the default.
 - Added bounded Adaptive Noise Guard, Hard and Saturation output curves, and grouped Nerd Zone pages.
 - Added opt-in 3 ms dynamics lookahead. It advances band detection relative to audio and tracks latency in Mix, Delta and bypass.

@@ -10,6 +10,12 @@
 #include <limits>
 #include <numeric>
 
+#if defined(_WIN32) && defined(_MSC_VER) && defined(_DEBUG)
+ #include <crtdbg.h>
+ #include <cstdlib>
+ #include <new>
+#endif
+
 using namespace juce;
 using namespace otter;
 
@@ -1991,7 +1997,7 @@ static String benchmarkCompiler()
 #endif
 }
 
-static int runBenchmark()
+static int runBenchmark (bool multi = false, bool protectedProfile = false)
 {
     using Clock = std::chrono::steady_clock;
     using Microseconds = std::chrono::duration<double, std::micro>;
@@ -2016,18 +2022,9 @@ static int runBenchmark()
 
     Array<var> results;
     constexpr int transitionRepeats = 12;
-    auto measure = [&] (int rate, int block, int mode, const char* scenario, int clipFactor = 0)
+    auto measure = [&] (int rate, int block, int mode, const char* scenario,
+                        int clipFactor = 0, int instanceCount = 1)
     {
-        OTTerProcessor p;
-        setP (p, pid::mode, (float) mode);
-        if (clipFactor > 0)
-        {
-            setP (p, pid::clip, 1.0f);
-            setP (p, pid::clipRate, (float) clipFactor - 1.0f);
-            setP (p, pid::outGain, 18.0f);
-        }
-        p.prepareToPlay ((double) rate, block);
-
         // One second of deterministic stereo material, rounded to full blocks.
         // Steady-state capture spans at least one traversal of the sample loop.
         const bool quiet = std::strcmp (scenario, "silence") == 0;
@@ -2038,9 +2035,41 @@ static int runBenchmark()
         const int transitionBlocks = live ? (transitionFrames + block - 1) / block : 0;
         const int repetitions = live ? transitionRepeats : 1;
         const int captureBlocks = live ? transitionBlocks : jmax (512, inputBlocks);
+        jassert (! live || instanceCount == 1);
+
+        struct Instance
+        {
+            Instance (int block, int offset) : buffer (2, block), inputBlock (offset) {}
+            OTTerProcessor processor;
+            AudioBuffer<float> buffer;
+            MidiBuffer midi;
+            int inputBlock;
+        };
+        std::vector<std::unique_ptr<Instance>> instances;
+        instances.reserve ((size_t) instanceCount);
+        for (int index = 0; index < instanceCount; ++index)
+        {
+            auto instance = std::make_unique<Instance> (block, index * inputBlocks / instanceCount);
+            auto& p = instance->processor;
+            setP (p, pid::mode, (float) mode);
+            if (clipFactor > 0)
+            {
+                setP (p, pid::clip, 1.0f);
+                setP (p, pid::clipRate, (float) clipFactor - 1.0f);
+                setP (p, pid::outGain, 18.0f);
+            }
+            if (protectedProfile)
+            {
+                setP (p, pid::guard, 1.0f);
+                setP (p, pid::punch, 50.0f);
+                setP (p, pid::subAmount, 60.0f);
+                setP (p, pid::adaptiveRelease, 60.0f);
+            }
+            p.prepareToPlay ((double) rate, block);
+            instances.push_back (std::move (instance));
+        }
+        auto& first = instances.front()->processor;
         AudioBuffer<float> input (2, inputBlocks * block);
-        AudioBuffer<float> buffer (2, block);
-        MidiBuffer midi;
         std::vector<double> callbackTimes ((size_t) repetitions * (size_t) captureBlocks);
         std::vector<double> rebuildTimes ((size_t) (live ? repetitions : 0));
         input.clear();
@@ -2064,19 +2093,27 @@ static int runBenchmark()
             }
         }
 
-        int inputBlock = 0;
-        auto fillBlock = [&]
+        auto fillBlocks = [&]
         {
-            for (int ch = 0; ch < 2; ++ch)
-                buffer.copyFrom (ch, 0, input, ch, inputBlock * block, block);
-            if (++inputBlock == inputBlocks) inputBlock = 0;
+            for (const auto& instance : instances)
+            {
+                for (int channel = 0; channel < 2; ++channel)
+                    instance->buffer.copyFrom (channel, 0, input, channel, instance->inputBlock * block, block);
+                if (++instance->inputBlock == inputBlocks)
+                    instance->inputBlock = 0;
+            }
+        };
+        auto processBlocks = [&]
+        {
+            for (const auto& instance : instances)
+                instance->processor.processBlock (instance->buffer, instance->midi);
         };
 
-        // Prime FIR histories and envelopes, preserving the actual callback size.
+        // Prime every instance's histories before timing the group per block.
         for (int i = 0; i < inputBlocks; ++i)
         {
-            fillBlock();
-            p.processBlock (buffer, midi);
+            fillBlocks();
+            processBlocks();
         }
 
         for (int repeat = 0; repeat < repetitions; ++repeat)
@@ -2086,17 +2123,17 @@ static int runBenchmark()
                 // Both FIR banks prepare on the harness's control thread. Time
                 // only the preparation call here, before the next audio block
                 // consumes the published bank with a live input history.
-                setP (p, pid::xlow, repeat % 2 == 0 ? 135.0f : 88.3f);
+                setP (first, pid::xlow, repeat % 2 == 0 ? 135.0f : 88.3f);
                 const auto start = Clock::now();
-                p.rebuildCrossoverNow();
+                first.rebuildCrossoverNow();
                 rebuildTimes[(size_t) repeat] = Microseconds (Clock::now() - start).count();
             }
 
             for (int index = 0; index < captureBlocks; ++index)
             {
-                fillBlock();
+                fillBlocks();
                 const auto start = Clock::now();
-                p.processBlock (buffer, midi);
+                processBlocks();
                 const auto end = Clock::now();
                 callbackTimes[(size_t) repeat * (size_t) captureBlocks + (size_t) index]
                     = Microseconds (end - start).count();
@@ -2111,10 +2148,15 @@ static int runBenchmark()
         object.setProperty ("sample_rate_hz", rate);
         object.setProperty ("block_samples", block);
         object.setProperty ("channels", 2);
-        object.setProperty ("instances", 1);
+        object.setProperty ("instances", instanceCount);
+        if (multi)
+        {
+            object.setProperty ("p99_budget_pct", 100.0 * (double) object.getProperty ("p99_us") / budget);
+            object.setProperty ("max_budget_pct", 100.0 * (double) object.getProperty ("max_us") / budget);
+        }
         object.setProperty ("clip_factor", clipFactor == 0 ? 1 : (1 << (clipFactor - 1)));
         object.setProperty ("clip_enabled", clipFactor > 0);
-        object.setProperty ("latency_samples", p.getLatencySamples());
+        object.setProperty ("latency_samples", first.getLatencySamples());
         if (live)
         {
             object.setProperty ("transitions", repetitions);
@@ -2128,18 +2170,29 @@ static int runBenchmark()
         results.add (std::move (row));
     };
 
-    for (int rate : { 48000, 96000 })
-        for (int block : { 64, 256, 1024 })
-            for (int mode : { (int) classic, (int) linearLite, (int) linearHQ })
-            {
-                measure (rate, block, mode, "silence");
-                measure (rate, block, mode, "programme");
-                if (mode != classic)
-                    measure (rate, block, mode, "fir_transition");
-            }
+    if (multi)
+    {
+        for (int rate : { 48000, 96000 })
+            for (int block : { 64, 256 })
+                for (int mode : { (int) classic, (int) linearLite, (int) linearHQ })
+                    for (int instances : { 1, 4, 8 })
+                        measure (rate, block, mode, "programme", 0, instances);
+    }
+    else
+    {
+        for (int rate : { 48000, 96000 })
+            for (int block : { 64, 256, 1024 })
+                for (int mode : { (int) classic, (int) linearLite, (int) linearHQ })
+                {
+                    measure (rate, block, mode, "silence");
+                    measure (rate, block, mode, "programme");
+                    if (mode != classic)
+                        measure (rate, block, mode, "fir_transition");
+                }
 
-    for (int factorChoice = 1; factorChoice <= 4; ++factorChoice)
-        measure (48000, 256, classic, "clip", factorChoice);
+        for (int factorChoice = 1; factorChoice <= 4; ++factorChoice)
+            measure (48000, 256, classic, "clip", factorChoice);
+    }
 
     var report (new DynamicObject());
     auto& object = *report.getDynamicObject();
@@ -2155,6 +2208,21 @@ static int runBenchmark()
     object.setProperty ("debug", false);
 #endif
     object.setProperty ("fixtures", "synthetic stereo kick, sine and noise");
+    if (multi)
+    {
+        object.setProperty ("schedule", "sequential instances on one thread per audio block");
+        object.setProperty ("input_offsets", "staggered evenly over the source loop");
+        object.setProperty ("profile", protectedProfile ? "protected" : "default");
+        if (protectedProfile)
+        {
+            var profile (new DynamicObject());
+            profile.getDynamicObject()->setProperty ("noise_guard", true);
+            profile.getDynamicObject()->setProperty ("punch_pct", 50);
+            profile.getDynamicObject()->setProperty ("sub_protect_pct", 60);
+            profile.getDynamicObject()->setProperty ("adaptive_release_pct", 60);
+            object.setProperty ("profile_parameters", profile);
+        }
+    }
     object.setProperty ("timestamp", Time::getCurrentTime().toISO8601 (true));
     object.setProperty ("results", std::move (results));
     std::cout << JSON::toString (report, false, 6) << '\n';
@@ -2800,9 +2868,167 @@ static void staticFit137Checks()
            "OTT 1.37 static fit is opt-in and strength dependent", String (change, 3) + " dB change at -75 dBFS");
 }
 
+#if defined(_WIN32) && defined(_MSC_VER) && defined(_DEBUG)
+namespace
+{
+struct HeapCalls
+{
+    int allocations = 0, reallocations = 0, frees = 0;
+    bool empty() const noexcept { return allocations == 0 && reallocations == 0 && frees == 0; }
+    String describe() const
+    {
+        return String (allocations) + " allocations, " + String (reallocations)
+             + " reallocations, " + String (frees) + " frees";
+    }
+};
+
+thread_local HeapCalls* measuringHeap = nullptr;
+std::atomic<_CRT_ALLOC_HOOK> previousHeapHook { nullptr };
+
+int __cdecl countHeapCall (int kind, void* block, size_t size, int use, long request,
+                            const unsigned char* file, int line)
+{
+    if (auto* calls = measuringHeap)
+    {
+        if (kind == _HOOK_ALLOC) ++calls->allocations;
+        if (kind == _HOOK_REALLOC) ++calls->reallocations;
+        if (kind == _HOOK_FREE) ++calls->frees;
+    }
+    if (auto hook = previousHeapHook.load (std::memory_order_relaxed))
+        return hook (kind, block, size, use, request, file, line);
+    return 1;
+}
+
+struct HeapHook
+{
+    HeapHook()
+    {
+        previousHeapHook.store (_CrtGetAllocHook(), std::memory_order_relaxed);
+        _CrtSetAllocHook (&countHeapCall);
+    }
+    ~HeapHook() { _CrtSetAllocHook (previousHeapHook.load (std::memory_order_relaxed)); }
+};
+
+template <typename Callback>
+HeapCalls countHeapCalls (Callback&& callback)
+{
+    HeapCalls calls;
+    const ScopedValueSetter<HeapCalls*> scope (measuringHeap, &calls);
+    callback();
+    return calls;
+}
+}
+
+static int heapChecks()
+{
+    const HeapHook hook;
+    // Volatile function pointers keep the positive controls observable even if
+    // the test configuration enables optimisation with the Debug CRT.
+    const auto cCalls = countHeapCalls ([]
+    {
+        auto* volatile allocate = &std::malloc;
+        auto* volatile resize = &std::realloc;
+        auto* volatile release = &std::free;
+        if (auto* memory = allocate (32))
+        {
+            if (auto* resized = resize (memory, 2048)) memory = resized;
+            release (memory);
+        }
+    });
+    const auto cppCalls = countHeapCalls ([]
+    {
+        void* (*volatile allocate) (size_t) = &::operator new;
+        void (*volatile release) (void*) noexcept = &::operator delete;
+        release (allocate (64));
+    });
+    check (cCalls.allocations > 0 && cCalls.reallocations > 0 && cCalls.frees > 0,
+           "instrumentation detects malloc/realloc/free", cCalls.describe());
+    check (cppCalls.allocations > 0 && cppCalls.frees > 0,
+           "instrumentation detects new/delete", cppCalls.describe());
+    if (failures != 0) return 1;
+
+    constexpr int preparedBlock = 257;
+    constexpr double rate = 48000.0;
+    for (int mode : { (int) linearHQ, (int) linearLite, (int) classic })
+    for (int engine : { (int) ottModel, (int) legacyV1 })
+    {
+        OTTerProcessor p;
+        const auto channels = engine == ottModel ? AudioChannelSet::stereo() : AudioChannelSet::mono();
+        auto layout = p.getBusesLayout();
+        layout.inputBuses.set (0, channels);
+        layout.outputBuses.set (0, channels);
+        layout.inputBuses.set (1, mode == linearLite ? AudioChannelSet::disabled() : channels);
+        const auto label = String ("mode ") + String (mode) + ", engine " + String (engine);
+        if (! p.setBusesLayout (layout))
+        {
+            check (false, "heap-check layout accepted", label);
+            continue;
+        }
+
+        setP (p, pid::mode, (float) mode);
+        setP (p, pid::engine, (float) engine);
+        setP (p, pid::externalSidechain, 1.0f);
+        setP (p, pid::clip, 1.0f);
+        setP (p, pid::clipRate, 3.0f);
+        setP (p, pid::outputLimitMode, (float) OutputLimiter::lookahead);
+        setP (p, pid::dynamicsLookahead, 1.0f);
+        setP (p, pid::cleanSplit, 1.0f);
+        setP (p, pid::guard, 1.0f);
+        setP (p, pid::punch, 50.0f);
+        setP (p, pid::autoGain, 1.0f);
+        p.prepareToPlay (rate, preparedBlock);
+
+        const int bufferChannels = p.getTotalNumInputChannels();
+        const auto signal = noise (8193, 0.1f, 27);
+        MidiBuffer midi;
+        auto testBlock = [&] (int frames, bool bypassed, const char* stage)
+        {
+            AudioBuffer<float> block (bufferChannels, frames);
+            for (int ch = 0; ch < bufferChannels; ++ch) block.copyFrom (ch, 0, signal, ch % 2, 0, frames);
+            const auto calls = countHeapCalls ([&]
+            {
+                if (bypassed) p.processBlockBypassed (block, midi);
+                else p.processBlock (block, midi);
+            });
+            check (calls.empty(), String ("Debug CRT heap during ") + stage, label + ", " + calls.describe());
+        };
+
+        testBlock (1, false, "first callback");
+        testBlock (113, false, "non-power-of-two callback");
+        testBlock (4097, false, "oversized callback");
+        if (mode != classic)
+        {
+            setP (p, pid::xlow, 155.0f);
+            const auto design = countHeapCalls ([&] { p.rebuildCrossoverNow(); });
+            check (design.allocations > 0, "offline FIR preparation exercises the Debug CRT hook", label);
+            // 8193 frames span 4094 samples of HQ warmup and the 50 ms fade at 48 kHz.
+            testBlock (8193, false, "live FIR bank transition");
+        }
+        setP (p, pid::mode, (float) (mode == classic ? linearHQ : classic));
+        setP (p, pid::clipRate, 0.0f);
+        setP (p, pid::dynamicsLookahead, 0.0f);
+        p.updateReportedLatency();
+        testBlock (257, false, "mode and latency-path change");
+        testBlock (1025, true, "host bypass callback");
+    }
+
+    std::cout << (failures == 0 ? "ALL PASSED" : String (failures) + " FAILED") << std::endl;
+    return failures == 0 ? 0 : 1;
+}
+#endif
+
 int main (int argc, char** argv)
 {
     ScopedJuceInitialiser_GUI init;
+    if (argc == 2 && String (argv[1]) == "--heap-check")
+    {
+#if defined(_WIN32) && defined(_MSC_VER) && defined(_DEBUG)
+        return heapChecks();
+#else
+        std::cerr << "--heap-check requires a Windows MSVC Debug build." << std::endl;
+        return 2;
+#endif
+    }
     if (argc == 2 && String (argv[1]) == "--fir-slopes")
     {
         firSlopeChecks();
@@ -2814,6 +3040,15 @@ int main (int argc, char** argv)
 
     if (argc == 2 && String (argv[1]) == "--bench")
         return runBenchmark();
+    if (argc >= 2 && String (argv[1]) == "--bench-multi")
+    {
+        if (argc == 2)
+            return runBenchmark (true);
+        if (argc == 3 && String (argv[2]) == "--protected")
+            return runBenchmark (true, true);
+        std::cerr << "Usage: OTTerTests --bench-multi [--protected]\n";
+        return 2;
+    }
 
     if (argc >= 5 && String (argv[1]) == "--svg")
     {

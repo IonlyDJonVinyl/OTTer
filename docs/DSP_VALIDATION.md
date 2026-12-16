@@ -53,4 +53,4 @@ loaded Otter Collective OTTer 1.0.0, latency 4095
 VST3 SMOKE PASSED
 ```
 
-Manual DAW sessions, human audition and comprehensive heap tracing remain open. The smoke harness does not certify third-party host behavior.
+The separate [Windows Debug CRT heap check](REALTIME.md) passed 40 checks and observed zero allocator operations in 34 monitored processor callback cases. The owner opened the installed Release VST3 on the FL Studio Master and provided a screenshot of the current editor. Playback, routing, project recall and human audition in FL Studio remain open, as does Release wrapper heap tracing. The smoke harness does not certify third-party host behavior.

@@ -8,7 +8,23 @@ The FIR crossover now uses an allocation-free partitioned engine during processi
 
 Host latency notifications stay outside `processBlock`. Crossover mode switches still reset histories and may be audible because the modes have different latency. Live FIR cutoff changes depend on the message timer, so offline renders with no message dispatch use the prepared crossover settings.
 
-The headless checks cover malformed samples, oversized blocks, mono and stereo, and successive FIR updates. These checks exercise audio output and bank reuse. Heap use is not instrumented. The optional [benchmark](PERFORMANCE_BENCHMARKS.md) measures callback and control-thread timing separately.
+The headless checks cover malformed samples, oversized blocks, mono and stereo, and successive FIR updates. These checks exercise audio output and bank reuse. The optional [benchmark](PERFORMANCE_BENCHMARKS.md) measures callback and control-thread timing separately.
+
+## Windows Debug CRT heap check
+
+Run the check from an x64 Visual Studio developer shell with CMake and Ninja.
+
+```powershell
+cmake -S . -B build-heap -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build-heap --target OTTerTests
+& .\build-heap\OTTerTests_artefacts\Debug\OTTerTests.exe --heap-check
+```
+
+The test first verifies that the hook sees `malloc`, `realloc`, `free`, `new` and `delete`. It then counts allocation, reallocation and free calls made in the callback thread. The cases cover all three crossover modes, both engines, mono and stereo, sidechain layouts, 8x clipping, lookahead and mode changes, first and oversized blocks, a full live FIR transition and host bypass. Buffer creation and parameter changes sit outside the monitored callback. FIR preparation also serves as a positive control for allocations outside the audio callback.
+
+The local December 16, 2026 run passed all 40 checks on Windows 11 with MSVC 19.50. The 34 monitored callback cases recorded zero allocations, reallocations or frees. Both direct allocator controls and all four offline FIR allocator controls passed.
+
+This check measures calls to the test process's MSVC Debug CRT on the monitored thread. A successful run demonstrates zero observed heap operations through that allocator for these 48 kHz scenarios. Release builds, the VST3 wrapper, native allocators such as `HeapAlloc` and `VirtualAlloc`, other CRT instances and untested paths are outside its coverage. [Microsoft Debug CRT allocation hook](https://learn.microsoft.com/en-us/cpp/c-runtime-library/reference/crtsetallochook)
 
 ## Auto Gain
 

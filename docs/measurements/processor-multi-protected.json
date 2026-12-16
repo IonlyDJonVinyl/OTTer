@@ -1,0 +1,1483 @@
+{
+
+  "schema": 1,
+
+  "os": "Windows 11",
+
+  "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+
+  "logical_cpus": 16,
+
+  "physical_cores": 8,
+
+  "compiler": "MSVC 195035721",
+
+  "debug": false,
+
+  "fixtures": "synthetic stereo kick, sine and noise",
+
+  "schedule": "sequential instances on one thread per audio block",
+
+  "input_offsets": "staggered evenly over the source loop",
+
+  "profile": "protected",
+
+  "profile_parameters": {
+
+    "noise_guard": true,
+
+    "punch_pct": 50,
+
+    "sub_protect_pct": 60,
+
+    "adaptive_release_pct": 60
+
+  },
+
+  "timestamp": "2026-12-16T10:55:44.658+01:00",
+
+  "results": [
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 26.6404,
+
+      "p95_us": 34.0,
+
+      "p99_us": 38.3,
+
+      "max_us": 56.2,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 2.8725,
+
+      "max_budget_pct": 4.215,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 118.072,
+
+      "p95_us": 188.4,
+
+      "p99_us": 322.9,
+
+      "max_us": 495.1,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 24.2175,
+
+      "max_budget_pct": 37.1325,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 305.119733,
+
+      "p95_us": 390.6,
+
+      "p99_us": 582.8,
+
+      "max_us": 2065.4,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 2,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 43.71,
+
+      "max_budget_pct": 154.905,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 67.106933,
+
+      "p95_us": 100.0,
+
+      "p99_us": 175.5,
+
+      "max_us": 307.9,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 13.1625,
+
+      "max_budget_pct": 23.0925,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 511
+
+    },
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 283.893867,
+
+      "p95_us": 364.2,
+
+      "p99_us": 469.3,
+
+      "max_us": 762.0,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 35.1975,
+
+      "max_budget_pct": 57.15,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 511
+
+    },
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 659.807333,
+
+      "p95_us": 912.3,
+
+      "p99_us": 1107.0,
+
+      "max_us": 1260.5,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 83.025,
+
+      "max_budget_pct": 94.5375,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 511
+
+    },
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 76.1716,
+
+      "p95_us": 121.4,
+
+      "p99_us": 202.6,
+
+      "max_us": 291.0,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 15.195,
+
+      "max_budget_pct": 21.825,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 2047
+
+    },
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 289.799733,
+
+      "p95_us": 397.1,
+
+      "p99_us": 585.3,
+
+      "max_us": 872.4,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 43.8975,
+
+      "max_budget_pct": 65.43,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 2047
+
+    },
+
+    {
+
+      "callbacks": 750,
+
+      "mean_us": 662.052533,
+
+      "p95_us": 1024.3,
+
+      "p99_us": 1304.9,
+
+      "max_us": 1780.9,
+
+      "budget_us": 1333.333333,
+
+      "over_budget": 7,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 97.8675,
+
+      "max_budget_pct": 133.5675,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 2047
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 115.720508,
+
+      "p95_us": 142.7,
+
+      "p99_us": 234.4,
+
+      "max_us": 437.2,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 4.395,
+
+      "max_budget_pct": 8.1975,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 442.127344,
+
+      "p95_us": 592.8,
+
+      "p99_us": 786.5,
+
+      "max_us": 1177.2,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 14.746875,
+
+      "max_budget_pct": 22.0725,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 809.503711,
+
+      "p95_us": 1153.9,
+
+      "p99_us": 1370.0,
+
+      "max_us": 1618.1,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 25.6875,
+
+      "max_budget_pct": 30.339375,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 253.792773,
+
+      "p95_us": 335.2,
+
+      "p99_us": 530.9,
+
+      "max_us": 660.2,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 9.954375,
+
+      "max_budget_pct": 12.37875,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 511
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 1005.207031,
+
+      "p95_us": 1274.1,
+
+      "p99_us": 1577.9,
+
+      "max_us": 1774.9,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 29.585625,
+
+      "max_budget_pct": 33.279375,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 511
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 2031.539844,
+
+      "p95_us": 2538.5,
+
+      "p99_us": 2792.4,
+
+      "max_us": 3741.1,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 52.3575,
+
+      "max_budget_pct": 70.145625,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 511
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 265.32207,
+
+      "p95_us": 360.9,
+
+      "p99_us": 568.8,
+
+      "max_us": 777.1,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 10.665,
+
+      "max_budget_pct": 14.570625,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 2047
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 1278.05332,
+
+      "p95_us": 1562.2,
+
+      "p99_us": 1784.8,
+
+      "max_us": 1935.1,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 33.465,
+
+      "max_budget_pct": 36.283125,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 2047
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 2434.766797,
+
+      "p95_us": 3236.3,
+
+      "p99_us": 3776.5,
+
+      "max_us": 4027.1,
+
+      "budget_us": 5333.333333,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 48000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 70.809375,
+
+      "max_budget_pct": 75.508125,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 2047
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 27.809867,
+
+      "p95_us": 38.7,
+
+      "p99_us": 42.7,
+
+      "max_us": 301.2,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 6.405,
+
+      "max_budget_pct": 45.18,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 87.2262,
+
+      "p95_us": 121.4,
+
+      "p99_us": 252.6,
+
+      "max_us": 455.9,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 37.89,
+
+      "max_budget_pct": 68.385,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 195.260267,
+
+      "p95_us": 300.2,
+
+      "p99_us": 467.7,
+
+      "max_us": 626.8,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 70.155,
+
+      "max_budget_pct": 94.02,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 78.499333,
+
+      "p95_us": 101.5,
+
+      "p99_us": 136.6,
+
+      "max_us": 353.7,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 20.49,
+
+      "max_budget_pct": 53.055,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 1023
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 354.712533,
+
+      "p95_us": 515.3,
+
+      "p99_us": 608.0,
+
+      "max_us": 1959.7,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 6,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 91.2,
+
+      "max_budget_pct": 293.955,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 1023
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 488.065733,
+
+      "p95_us": 600.6,
+
+      "p99_us": 652.3,
+
+      "max_us": 1190.9,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 10,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 97.845,
+
+      "max_budget_pct": 178.635,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 1023
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 66.841067,
+
+      "p95_us": 88.8,
+
+      "p99_us": 101.6,
+
+      "max_us": 142.6,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 15.24,
+
+      "max_budget_pct": 21.39,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 4095
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 287.021867,
+
+      "p95_us": 410.3,
+
+      "p99_us": 469.4,
+
+      "max_us": 822.8,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 2,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 70.41,
+
+      "max_budget_pct": 123.42,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 4095
+
+    },
+
+    {
+
+      "callbacks": 1500,
+
+      "mean_us": 604.2842,
+
+      "p95_us": 891.4,
+
+      "p99_us": 998.7,
+
+      "max_us": 1321.5,
+
+      "budget_us": 666.666667,
+
+      "over_budget": 651,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 64,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 149.805,
+
+      "max_budget_pct": 198.225,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 4095
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 75.465625,
+
+      "p95_us": 98.6,
+
+      "p99_us": 106.3,
+
+      "max_us": 111.9,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 3.98625,
+
+      "max_budget_pct": 4.19625,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 295.277148,
+
+      "p95_us": 315.3,
+
+      "p99_us": 331.6,
+
+      "max_us": 385.7,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 12.435,
+
+      "max_budget_pct": 14.46375,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 669.612695,
+
+      "p95_us": 791.1,
+
+      "p99_us": 999.0,
+
+      "max_us": 1504.0,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Classic",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 37.4625,
+
+      "max_budget_pct": 56.4,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 0
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 266.378516,
+
+      "p95_us": 319.9,
+
+      "p99_us": 366.1,
+
+      "max_us": 620.8,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 13.72875,
+
+      "max_budget_pct": 23.28,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 1023
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 968.902734,
+
+      "p95_us": 1108.0,
+
+      "p99_us": 1191.1,
+
+      "max_us": 1772.5,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 44.66625,
+
+      "max_budget_pct": 66.46875,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 1023
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 1881.795703,
+
+      "p95_us": 2148.3,
+
+      "p99_us": 2265.0,
+
+      "max_us": 2875.1,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 2,
+
+      "case": "programme",
+
+      "mode": "Lite",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 84.9375,
+
+      "max_budget_pct": 107.81625,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 1023
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 262.546094,
+
+      "p95_us": 296.0,
+
+      "p99_us": 324.5,
+
+      "max_us": 359.7,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 1,
+
+      "p99_budget_pct": 12.16875,
+
+      "max_budget_pct": 13.48875,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 4095
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 1198.893945,
+
+      "p95_us": 1416.3,
+
+      "p99_us": 1530.7,
+
+      "max_us": 1686.2,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 0,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 4,
+
+      "p99_budget_pct": 57.40125,
+
+      "max_budget_pct": 63.2325,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 4095
+
+    },
+
+    {
+
+      "callbacks": 512,
+
+      "mean_us": 2623.876758,
+
+      "p95_us": 3202.4,
+
+      "p99_us": 3563.7,
+
+      "max_us": 3799.2,
+
+      "budget_us": 2666.666667,
+
+      "over_budget": 190,
+
+      "case": "programme",
+
+      "mode": "HQ",
+
+      "sample_rate_hz": 96000,
+
+      "block_samples": 256,
+
+      "channels": 2,
+
+      "instances": 8,
+
+      "p99_budget_pct": 133.63875,
+
+      "max_budget_pct": 142.47,
+
+      "clip_factor": 1,
+
+      "clip_enabled": false,
+
+      "latency_samples": 4095
+
+    }
+
+  ]
+
+}

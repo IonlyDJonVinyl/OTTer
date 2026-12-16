@@ -47,4 +47,21 @@ Observed 0 callback deadline misses over 35,216 callbacks. Largest observed dead
 
 The clip rows intentionally drive the clipper with +18 dB output trim. They include the full processor and are separate from the [isolated clipper results](measurements/clip-oversampling.md).
 
-These timings depend on this machine, host load, scheduler and power state. The benchmark does not instrument heaps, sample DAW overhead, concurrent rebuild contention or behavior with multiple instances. Timing is excluded from CI pass criteria. The regression suite checks only the deterministic statistics implementation.
+These timings depend on the machine, host load, scheduler and power state. The harness excludes DAW overhead and concurrent rebuild contention. Timing stays outside the CI pass criteria. The regression suite checks the deterministic statistics implementation.
+
+## Serial multi-instance capture
+
+Use the same Release executable and redirect the JSON output from `OTTerTests.exe --bench-multi` and `OTTerTests.exe --bench-multi --protected`. Each mode runs 1, 4 and 8 independent stereo processors at 48 and 96 kHz with 64- and 256-sample blocks in Classic, Lite and HQ. One thread invokes the instances in sequence against one shared deadline per audio block. Each has its own prepared processor, buffer and MIDI state, staggered across the same synthetic input. The timed interval includes the group of processor calls. Fixture copying, warmup and reporting occur outside it. The protected profile enables Noise Guard, Punch at 50%, Sub Protect at 60% and Adaptive Release at 60%.
+
+2026-12-16 on Windows 11, Ryzen 9 8945HS (8 physical / 16 logical cores), MSVC 195035721, Release. Each profile has 36 cases and 29,466 timed groups. Worst percentiles and maxima below are per-row values. Deadline misses are summed across the 12 cases at each instance count. [Default JSON](measurements/processor-multi-baseline.json) · [Protected JSON](measurements/processor-multi-protected.json)
+
+| Profile | Instances | Groups | Over budget | Worst row p99 (% of budget) | Worst row max (% of budget) |
+|---|---:|---:|---:|---:|---:|
+| Default | 1 | 9,822 | 0 | 29.45 | 64.07 |
+| Default | 4 | 9,822 | 148 | 150.65 | 224.03 |
+| Default | 8 | 9,822 | 1,316 | 189.03 | 251.55 |
+| Protected | 1 | 9,822 | 0 | 20.49 | 53.05 |
+| Protected | 4 | 9,822 | 8 | 91.20 | 293.95 |
+| Protected | 8 | 9,822 | 862 | 149.81 | 198.22 |
+
+Eight HQ instances at 96 kHz and 64 samples missed 543 of 1,500 deadlines with defaults and 651 of 1,500 with protection enabled. Eight Classic instances missed zero deadlines with defaults and two with protection enabled across their four cases. The two profiles ran separately. Scheduler and clock variation can affect the comparison, and the serial schedule excludes DAW routing and parallel track processing.
