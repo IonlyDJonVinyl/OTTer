@@ -50,14 +50,14 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
   - *Measured,* burst-test envelope at default: median 0.20 dB, level +0.18 dB.
 - [x] **Optional OTT 1.37 static fit.** [Measured on the installed VST3](measurements/ott-1.37-fit.md) with held levels and settings. The 1.3.1 calibration remains the default.
 - [x] **Reference comparison harness.** Static transfer curves, OTTer vs. a reference implementation, with median, max and p95 error.
-  - Measured absolute gain error against the independent Faust transcription at 48 kHz, 42 points across three solo bands and two Depth settings. Median 0.02047 dB, nearest-rank p95 0.06646 dB, maximum 0.11429 dB. The OTT 1.37 refit above still needs a separate owner-side comparison.
+  - Measured absolute gain error against the independent Faust transcription at 48 kHz, 42 points across three solo bands and two Depth settings. Median 0.02047 dB, nearest-rank p95 0.06646 dB, maximum 0.11429 dB. The optional 1.37 static fit was measured separately on the owner machine, as linked above.
 - [x] **Crossover measurements.** Magnitude, phase, group delay and reconstruction at several sample rates.
   - Measured [54 cases](measurements/crossover.txt) via --crossover. At 48 kHz and default cutoffs, sum group delay is 42.6458 ms HQ, 10.6458 ms Lite and 0.0054 to 6.3322 ms Classic across probes. Classic has zero reported latency but rotates phase.
 - [x] **Latency.** Actual vs. reported, for every mode. *Tested:* impulse peak = reported latency at 44.1/48/88.2/96/176.4/192 kHz × HQ/Lite/Classic, block 480, dynamics on (HQ 2047 @48k, 8190 @192k; Lite 511/2046; Classic 0).
 - [x] **Meters.** Show real DSP state.
   - Tested both engines through processor meter publication. Detector and output peaks remain distinct. Hover readouts give independent upward and floor-limited reduction peaks. These do not share the detector bar’s origin. Legacy shows its signed smoothed net gain. M/S peaks span both channels and can occur at different times.
 - [x] **Real-time safety.** Review `processBlock`.
-  - Reviewed [callback and FIR handoff](REALTIME.md). Replaced JUCE convolution in the callback, bounded scratch space and guarded invalid samples. Tested successive cutoff changes and malformed input. Measured worst absolute error 0.0000002634 against direct convolution on the stereo test. No timing or heap trace.
+  - Reviewed [callback and FIR handoff](REALTIME.md). Replaced JUCE convolution in the callback, bounded scratch space and guarded invalid samples. Tested successive cutoff changes and malformed input. Measured worst absolute error 0.0000002634 against direct convolution on the stereo test. See the later performance and Debug CRT checks for measured callback coverage.
 ### P1
 - [x] **Noise Guard** (switchable) and max upward gain.
   - Both engines apply a 0–60 dB cap before smoothstep weighting of upward gain only. Both switches default off. Legacy retains its original fade. Tested a floor sweep, quiet mid-band tone and above-transition recovery.
@@ -78,7 +78,7 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 ### Phase 13 follow-up
 - [x] **Clip oversampling.** See [measurements](measurements/clip-oversampling.md) for aliasing, timing, delay and limits. Select 1x, 2x, 4x or 8x in Routing & gain. Only the clipper oversamples.
 ### Phase 21 follow-up
-- [x] **Whole-processor benchmark.** [Measured](PERFORMANCE_BENCHMARKS.md) at 48 and 96 kHz, three block sizes, all crossover modes, live FIR handoff and all clip rates. Serial profiling now covers 1, 4 and 8 instances with default and protected settings. See [Debug CRT coverage](REALTIME.md) for the separate heap check.
+- [x] **Whole-processor benchmark.** [Measured](PERFORMANCE_BENCHMARKS.md) at 48 and 96 kHz, three block sizes, all crossover modes, live FIR handoff and all clip rates. Serial profiling covers 1, 4 and 8 instances with default and protected settings. Individual feature timing and Windows process memory were measured in fresh test processes. See [Debug CRT coverage](REALTIME.md) for the separate heap check.
 ### P2 / P3
 - [x] **Sub Protect.** An optional complementary correction inside LOW, with Amount and frequency in Protection. [Measured and tested](measurements/sub-protect.md).
 - [x] **A/B and Undo/Redo.** Compare page holds two project-persistent settings slots with directional copy and edit history. Optional RMS matching compares each processed setting to the aligned input.
@@ -94,5 +94,7 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 - [x] **Clip and saturation curves.** Soft, Hard and Saturation use the same Clip switch and oversampling settings.
 - [x] **Grouped Nerd Zone pages.** Dynamics, protection and routing, and audition and diagnostics group the advanced controls.
 Measured FIR widths, stop probes and live bank replacement are in [FIR transitions](measurements/fir-transitions.txt).
-- [x] **Engineering handoff and Windows verification.** [DSP architecture](DSP_ARCHITECTURE.md), [parameter reference](PARAMETER_REFERENCE.md), [DSP validation](DSP_VALIDATION.md) and [known limitations](KNOWN_LIMITATIONS.md) are current. Manual DAW sessions and listening remain open.
+- [x] **Engineering handoff and Windows verification.** [DSP architecture](DSP_ARCHITECTURE.md), [parameter reference](PARAMETER_REFERENCE.md), [DSP validation](DSP_VALIDATION.md) and [known limitations](KNOWN_LIMITATIONS.md) are current. The shipping VST3 passed additional offline-render, Mix automation and host-bypass checks in the JUCE host.
+- [ ] **Phase 20 host acceptance.** Verify playback, sidechain routing, automation, save/reopen, offline export and editor behavior in FL Studio and record any other DAWs actually tested.
+- [ ] **Phase 24 listening acceptance.** Audition the Classic baseline against the real OTT and assess opt-in processing on music. Level-matched fixtures are covered in [DSP validation](DSP_VALIDATION.md).
 See BRIEF.md phase 22.

@@ -3,6 +3,7 @@
 //   OTTerTests --vs-ott <path to OTT.vst3> <out dir>
 // Only for local measurement; nothing of OTT is shipped or linked into OTTer.
 #include <juce_audio_utils/juce_audio_utils.h>
+#include <limits>
 #include "../Source/PluginProcessor.h"
 
 using namespace juce;
@@ -62,14 +63,15 @@ static void resetToDefaults (AudioProcessor& p)
         prm->setValueNotifyingHost (prm->getDefaultValue());
 }
 
-static void process (AudioProcessor& p, AudioBuffer<float>& buf, int block)
+static void process (AudioProcessor& p, AudioBuffer<float>& buf, int block, bool bypassed = false)
 {
     MidiBuffer midi;
     for (int s = 0; s < buf.getNumSamples(); s += block)
     {
         const int n = jmin (block, buf.getNumSamples() - s);
         AudioBuffer<float> view (buf.getArrayOfWritePointers(), 2, s, n);
-        p.processBlock (view, midi);
+        if (bypassed) p.processBlockBypassed (view, midi);
+        else p.processBlock (view, midi);
     }
 }
 
@@ -100,6 +102,21 @@ static String fmt (const Stats& s)
     return "median " + String (s.median, 2) + " / p95 " + String (s.p95, 2) + " / max " + String (s.max, 2) + " dB (n=" + String (s.n) + ")";
 }
 
+static float maxResidual (const AudioBuffer<float>& a, const AudioBuffer<float>& b, int start, int delay = 0)
+{
+    float error = 0.0f;
+    for (int c = 0; c < a.getNumChannels(); ++c)
+        for (int i = start; i < a.getNumSamples(); ++i)
+        {
+            const auto actual = a.getSample (c, i);
+            const auto reference = b.getSample (c, i - delay);
+            if (! std::isfinite (actual) || ! std::isfinite (reference))
+                return std::numeric_limits<float>::infinity();
+            error = jmax (error, std::abs (actual - reference));
+        }
+    return error;
+}
+
 int validateBuiltVst (const String& path)
 {
     constexpr int block = 257;
@@ -119,14 +136,7 @@ int validateBuiltVst (const String& path)
                 in.setSample (c, i, 0.2f * (random.nextFloat() - 0.5f));
         AudioBuffer<float> out (in);
         process (*instance, out, block);
-        float peakError = 0;
-        for (int c = 0; c < out.getNumChannels(); ++c)
-            for (int i = 10000; i < out.getNumSamples(); ++i)
-            {
-                const auto sample = out.getSample (c, i);
-                if (! std::isfinite (sample)) return 1;
-                peakError = jmax (peakError, std::abs (sample - in.getSample (c, i - delay)));
-            }
+        const auto peakError = maxResidual (out, in, 10000, delay);
         MemoryBlock saved;
         instance->getStateInformation (saved);
         mix->setValueNotifyingHost (1.0f);
@@ -135,6 +145,32 @@ int validateBuiltVst (const String& path)
         std::cout << rate << " Hz: reported latency " << delay
                   << ", Mix 0% peak residual " << peakError << ", recalled Mix " << restored << '\n';
         if (peakError > 1.0e-6f || restored > 0.001f || saved.getSize() == 0) return 1;
+
+        {
+            auto offline = load (path, rate, block);
+            if (offline == nullptr || offline->getLatencySamples() != delay) return 1;
+            offline->releaseResources();
+            offline->setNonRealtime (true);
+            offline->prepareToPlay (rate, block);
+            offline->setStateInformation (saved.getData(), (int) saved.getSize());
+            AudioBuffer<float> rendered (in);
+            process (*offline, rendered, block);
+            const auto offlineError = maxResidual (rendered, out, 10000);
+
+            mix->setValueNotifyingHost (1.0f);
+            AudioBuffer<float> wet (in);
+            process (*instance, wet, block);
+            const auto wetDifference = maxResidual (wet, out, 10000);
+            AudioBuffer<float> bypass (in);
+            process (*instance, bypass, block, true);
+            const auto bypassError = maxResidual (bypass, in, 10000, delay);
+            std::cout << rate << " Hz: second instance offline residual " << offlineError
+                      << ", wet automation difference " << wetDifference
+                      << ", host bypass residual " << bypassError << '\n';
+            if (offlineError > 1.0e-6f || ! std::isfinite (wetDifference) || wetDifference < 1.0e-4f
+                || bypassError > 1.0e-6f) return 1;
+            offline->releaseResources();
+        }
 
         instance->releaseResources();
         if (instance->getBusCount (true) < 2) return 1;
@@ -171,12 +207,84 @@ int validateBuiltVst (const String& path)
     return 0;
 }
 
+static int renderAudition (AudioProcessor& reference, AudioProcessor& otter, const File& input,
+                           const File& output, double rate, int block)
+{
+    WavAudioFormat wav;
+    auto inputStream = input.createInputStream();
+    if (inputStream == nullptr) return 1;
+    std::unique_ptr<AudioFormatReader> reader (wav.createReaderFor (inputStream.release(), true));
+    if (reader == nullptr || reader->sampleRate != rate || reader->numChannels < 1 || reader->numChannels > 2
+        || reader->lengthInSamples <= 0 || reader->lengthInSamples > (int64) (rate * 60.0))
+    {
+        std::cerr << "Audition requires a mono or stereo 48 kHz WAV up to one minute.\n";
+        return 1;
+    }
+
+    const int frames = (int) reader->lengthInSamples;
+    const int referenceDelay = reference.getLatencySamples();
+    const int otterDelay = otter.getLatencySamples();
+    const int tail = jmax (referenceDelay, otterDelay);
+    if (jmin (referenceDelay, otterDelay) < 0 || tail > (int) rate) return 1;
+    AudioBuffer<float> inputAudio (2, frames + tail);
+    inputAudio.clear();
+    if (! reader->read (&inputAudio, 0, frames, 0, true, true)) return 1;
+    if (reader->numChannels == 1) inputAudio.copyFrom (1, 0, inputAudio, 0, 0, frames);
+
+    const auto render = [&] (AudioProcessor& processor, int delay)
+    {
+        AudioBuffer<float> raw (inputAudio);
+        process (processor, raw, block);
+        AudioBuffer<float> aligned (2, frames);
+        for (int channel = 0; channel < aligned.getNumChannels(); ++channel)
+            aligned.copyFrom (channel, 0, raw, channel, delay, frames);
+        return aligned;
+    };
+    auto a = render (reference, referenceDelay);
+    auto b = render (otter, otterDelay);
+
+    const auto aRms = rmsDb (a, 0, frames);
+    const auto bRms = rmsDb (b, 0, frames);
+    if (! std::isfinite (aRms) || ! std::isfinite (bRms) || jmin (aRms, bRms) < -100.0)
+        return 1;
+    const auto peakDb = [&] (const AudioBuffer<float>& audio)
+    {
+        return Decibels::gainToDecibels ((double) jmax (audio.getMagnitude (0, 0, frames),
+                                                        audio.getMagnitude (1, 0, frames)));
+    };
+    const auto target = jmin (-20.0, -1.0 - jmax (peakDb (a) - aRms, peakDb (b) - bRms));
+    a.applyGain ((float) Decibels::decibelsToGain (target - aRms));
+    b.applyGain ((float) Decibels::decibelsToGain (target - bRms));
+
+    const auto referenceFile = output.getChildFile ("Xfer-OTT.wav");
+    const auto otterFile = output.getChildFile ("OTTer-Classic.wav");
+    if (referenceFile.exists() || otterFile.exists())
+    {
+        std::cerr << "Choose a directory without existing audition WAVs.\n";
+        return 1;
+    }
+    const auto writeWav = [&] (const File& file, const AudioBuffer<float>& audio)
+    {
+        auto stream = file.createOutputStream();
+        if (stream == nullptr) return false;
+        std::unique_ptr<AudioFormatWriter> writer (wav.createWriterFor (stream.get(), rate, 2u, 24, {}, 0));
+        if (writer == nullptr) return false;
+        stream.release();
+        return writer->writeFromAudioSampleBuffer (audio, 0, frames);
+    };
+    if (! writeWav (referenceFile, a) || ! writeWav (otterFile, b)) return 1;
+    std::cout << "Audition RMS (dBFS): Xfer " << rmsDb (a, 0, frames)
+              << ", OTTer " << rmsDb (b, 0, frames) << "; frames " << frames << '\n';
+    return 0;
+}
+
 int run (const StringArray& args)
 {
-    const auto fitRequested = args.size() > 2;
-    if (fitRequested && (args.size() != 3 || args[2] != "--fit137"))
+    const bool fitRequested = args.size() == 3 && args[2] == "--fit137";
+    const bool audition = args.size() == 4 && args[2] == "--listen";
+    if (args.size() > 2 && ! fitRequested && ! audition)
     {
-        std::cerr << "Expected optional --fit137 after the output directory." << std::endl;
+        std::cerr << "Expected optional --fit137 or --listen <48 kHz WAV> after the output directory." << std::endl;
         return 2;
     }
     const double sr = 48000.0;
@@ -198,7 +306,7 @@ int run (const StringArray& args)
     }
 
     const File outDir = File::getCurrentWorkingDirectory().getChildFile (args[1]);
-    outDir.createDirectory();
+    if (outDir.createDirectory().failed()) return 1;
 
     OTTerProcessor otr;
     otr.setPlayConfigDetails (2, 2, sr, block);
@@ -252,6 +360,13 @@ int run (const StringArray& args)
         sil.clear(); process (*ott, sil, block);
         sil.clear(); process (otr, sil, block);
     };
+
+    if (audition)
+    {
+        apply ({ "default" }, -1);
+        return renderAudition (*ott, otr, File::getCurrentWorkingDirectory().getChildFile (args[3]),
+                               outDir, sr, block);
+    }
 
     String report;
     report << "# OTTer vs Xfer OTT (measured)\n\n"

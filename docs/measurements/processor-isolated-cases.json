@@ -1,0 +1,1640 @@
+[
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2482176,
+      "private_after_bytes": 3571712,
+      "working_set_before_bytes": 12705792,
+      "working_set_after_bytes": 14245888,
+      "peak_working_set_bytes": 14245888
+    },
+    "timestamp": "2026-12-16T20:14:23.459+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 52.923047,
+        "p95_us": 56.8,
+        "p99_us": 59.3,
+        "max_us": 107.2,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "classic",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 1
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2469888,
+      "private_after_bytes": 3567616,
+      "working_set_before_bytes": 12701696,
+      "working_set_after_bytes": 14245888,
+      "peak_working_set_bytes": 14245888
+    },
+    "timestamp": "2026-12-16T20:14:23.63+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 53.995898,
+        "p95_us": 57.3,
+        "p99_us": 59.5,
+        "max_us": 90.9,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "clean",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 1
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2482176,
+      "private_after_bytes": 3588096,
+      "working_set_before_bytes": 12713984,
+      "working_set_after_bytes": 14270464,
+      "peak_working_set_bytes": 14270464
+    },
+    "timestamp": "2026-12-16T20:14:23.889+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 206.113477,
+        "p95_us": 216.1,
+        "p99_us": 246.2,
+        "max_us": 277.0,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "lite",
+        "mode": "Lite",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 511
+      }
+    ],
+    "trial": 1
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2473984,
+      "private_after_bytes": 3575808,
+      "working_set_before_bytes": 12713984,
+      "working_set_after_bytes": 14262272,
+      "peak_working_set_bytes": 14262272
+    },
+    "timestamp": "2026-12-16T20:14:24.167+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 219.204687,
+        "p95_us": 231.5,
+        "p99_us": 268.3,
+        "max_us": 409.9,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "hq",
+        "mode": "HQ",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 2047
+      }
+    ],
+    "trial": 1
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2461696,
+      "private_after_bytes": 3559424,
+      "working_set_before_bytes": 12689408,
+      "working_set_after_bytes": 14233600,
+      "peak_working_set_bytes": 14233600
+    },
+    "timestamp": "2026-12-16T20:14:24.343+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 84.413281,
+        "p95_us": 110.1,
+        "p99_us": 117.4,
+        "max_us": 187.8,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "ms",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 1
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2473984,
+      "private_after_bytes": 3575808,
+      "working_set_before_bytes": 12701696,
+      "working_set_after_bytes": 14254080,
+      "peak_working_set_bytes": 14254080
+    },
+    "timestamp": "2026-12-16T20:14:24.502+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 55.585547,
+        "p95_us": 74.1,
+        "p99_us": 81.9,
+        "max_us": 116.4,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "guard",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 1
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2465792,
+      "private_after_bytes": 3563520,
+      "working_set_before_bytes": 12697600,
+      "working_set_after_bytes": 14241792,
+      "peak_working_set_bytes": 14241792
+    },
+    "timestamp": "2026-12-16T20:14:24.666+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 57.319141,
+        "p95_us": 61.4,
+        "p99_us": 75.1,
+        "max_us": 134.8,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "punch",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 1
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2498560,
+      "private_after_bytes": 3592192,
+      "working_set_before_bytes": 12722176,
+      "working_set_after_bytes": 14266368,
+      "peak_working_set_bytes": 14266368
+    },
+    "timestamp": "2026-12-16T20:14:24.827+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 61.813477,
+        "p95_us": 74.6,
+        "p99_us": 77.9,
+        "max_us": 124.9,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "adaptive",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 1
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2473984,
+      "private_after_bytes": 3575808,
+      "working_set_before_bytes": 12701696,
+      "working_set_after_bytes": 14249984,
+      "peak_working_set_bytes": 14249984
+    },
+    "timestamp": "2026-12-16T20:14:24.982+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 52.99668,
+        "p95_us": 55.0,
+        "p99_us": 68.6,
+        "max_us": 118.3,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "classic",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 1
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2490368,
+      "private_after_bytes": 4354048,
+      "working_set_before_bytes": 12722176,
+      "working_set_after_bytes": 15032320,
+      "peak_working_set_bytes": 15032320
+    },
+    "timestamp": "2026-12-16T20:14:25.31+01:00",
+    "results": [
+      {
+        "callbacks": 1500,
+        "mean_us": 65.305333,
+        "p95_us": 96.0,
+        "p99_us": 105.1,
+        "max_us": 173.0,
+        "budget_us": 666.666667,
+        "over_budget": 0,
+        "case": "hq",
+        "mode": "HQ",
+        "sample_rate_hz": 96000,
+        "block_samples": 64,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 4095
+      }
+    ],
+    "trial": 1
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2478080,
+      "private_after_bytes": 5595136,
+      "working_set_before_bytes": 12701696,
+      "working_set_after_bytes": 16257024,
+      "peak_working_set_bytes": 16257024
+    },
+    "timestamp": "2026-12-16T20:14:25.583+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 217.961914,
+        "p95_us": 255.8,
+        "p99_us": 292.4,
+        "max_us": 342.0,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "classic",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 4,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 1
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2482176,
+      "private_after_bytes": 7507968,
+      "working_set_before_bytes": 12713984,
+      "working_set_after_bytes": 18178048,
+      "peak_working_set_bytes": 18178048
+    },
+    "timestamp": "2026-12-16T20:14:26.52+01:00",
+    "results": [
+      {
+        "callbacks": 1500,
+        "mean_us": 264.063933,
+        "p95_us": 393.2,
+        "p99_us": 495.2,
+        "max_us": 666.6,
+        "budget_us": 666.666667,
+        "over_budget": 0,
+        "case": "hq",
+        "mode": "HQ",
+        "sample_rate_hz": 96000,
+        "block_samples": 64,
+        "channels": 2,
+        "instances": 4,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 4095
+      }
+    ],
+    "trial": 1
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2482176,
+      "private_after_bytes": 8482816,
+      "working_set_before_bytes": 12701696,
+      "working_set_after_bytes": 19013632,
+      "peak_working_set_bytes": 19013632
+    },
+    "timestamp": "2026-12-16T20:14:26.958+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 443.245508,
+        "p95_us": 600.1,
+        "p99_us": 640.1,
+        "max_us": 685.9,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "classic",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 8,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 1
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2461696,
+      "private_after_bytes": 11677696,
+      "working_set_before_bytes": 12705792,
+      "working_set_after_bytes": 22351872,
+      "peak_working_set_bytes": 22351872
+    },
+    "timestamp": "2026-12-16T20:14:28.678+01:00",
+    "results": [
+      {
+        "callbacks": 1500,
+        "mean_us": 537.005,
+        "p95_us": 823.7,
+        "p99_us": 1027.1,
+        "max_us": 1365.1,
+        "budget_us": 666.666667,
+        "over_budget": 321,
+        "case": "hq",
+        "mode": "HQ",
+        "sample_rate_hz": 96000,
+        "block_samples": 64,
+        "channels": 2,
+        "instances": 8,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 4095
+      }
+    ],
+    "trial": 1
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2469888,
+      "private_after_bytes": 3563520,
+      "working_set_before_bytes": 12689408,
+      "working_set_after_bytes": 14229504,
+      "peak_working_set_bytes": 14229504
+    },
+    "timestamp": "2026-12-16T20:14:28.834+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 53.555469,
+        "p95_us": 57.3,
+        "p99_us": 76.4,
+        "max_us": 114.8,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "classic",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 2
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2461696,
+      "private_after_bytes": 3567616,
+      "working_set_before_bytes": 12693504,
+      "working_set_after_bytes": 14245888,
+      "peak_working_set_bytes": 14245888
+    },
+    "timestamp": "2026-12-16T20:14:28.995+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 54.44375,
+        "p95_us": 56.3,
+        "p99_us": 69.3,
+        "max_us": 181.9,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "clean",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 2
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2482176,
+      "private_after_bytes": 3571712,
+      "working_set_before_bytes": 12713984,
+      "working_set_after_bytes": 14254080,
+      "peak_working_set_bytes": 14254080
+    },
+    "timestamp": "2026-12-16T20:14:29.255+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 201.247656,
+        "p95_us": 209.7,
+        "p99_us": 234.1,
+        "max_us": 304.5,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "lite",
+        "mode": "Lite",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 511
+      }
+    ],
+    "trial": 2
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2478080,
+      "private_after_bytes": 3579904,
+      "working_set_before_bytes": 12705792,
+      "working_set_after_bytes": 14258176,
+      "peak_working_set_bytes": 14258176
+    },
+    "timestamp": "2026-12-16T20:14:29.522+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 214.813867,
+        "p95_us": 220.6,
+        "p99_us": 240.8,
+        "max_us": 252.7,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "hq",
+        "mode": "HQ",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 2047
+      }
+    ],
+    "trial": 2
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2482176,
+      "private_after_bytes": 3579904,
+      "working_set_before_bytes": 12701696,
+      "working_set_after_bytes": 14249984,
+      "peak_working_set_bytes": 14249984
+    },
+    "timestamp": "2026-12-16T20:14:29.699+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 81.10332,
+        "p95_us": 84.3,
+        "p99_us": 96.3,
+        "max_us": 136.3,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "ms",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 2
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2482176,
+      "private_after_bytes": 3575808,
+      "working_set_before_bytes": 12713984,
+      "working_set_after_bytes": 14254080,
+      "peak_working_set_bytes": 14254080
+    },
+    "timestamp": "2026-12-16T20:14:29.852+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 53.700391,
+        "p95_us": 55.2,
+        "p99_us": 72.5,
+        "max_us": 101.2,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "guard",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 2
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2461696,
+      "private_after_bytes": 3563520,
+      "working_set_before_bytes": 12689408,
+      "working_set_after_bytes": 14241792,
+      "peak_working_set_bytes": 14241792
+    },
+    "timestamp": "2026-12-16T20:14:30.018+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 57.27168,
+        "p95_us": 58.0,
+        "p99_us": 63.2,
+        "max_us": 89.8,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "punch",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 2
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2473984,
+      "private_after_bytes": 3579904,
+      "working_set_before_bytes": 12701696,
+      "working_set_after_bytes": 14258176,
+      "peak_working_set_bytes": 14258176
+    },
+    "timestamp": "2026-12-16T20:14:30.181+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 61.118164,
+        "p95_us": 62.8,
+        "p99_us": 92.0,
+        "max_us": 123.5,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "adaptive",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 2
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2469888,
+      "private_after_bytes": 3563520,
+      "working_set_before_bytes": 12701696,
+      "working_set_after_bytes": 14241792,
+      "peak_working_set_bytes": 14241792
+    },
+    "timestamp": "2026-12-16T20:14:30.334+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 52.625,
+        "p95_us": 53.4,
+        "p99_us": 60.7,
+        "max_us": 96.5,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "classic",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 2
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2490368,
+      "private_after_bytes": 4362240,
+      "working_set_before_bytes": 12718080,
+      "working_set_after_bytes": 15036416,
+      "peak_working_set_bytes": 15036416
+    },
+    "timestamp": "2026-12-16T20:14:30.639+01:00",
+    "results": [
+      {
+        "callbacks": 1500,
+        "mean_us": 61.1186,
+        "p95_us": 78.2,
+        "p99_us": 108.7,
+        "max_us": 145.0,
+        "budget_us": 666.666667,
+        "over_budget": 0,
+        "case": "hq",
+        "mode": "HQ",
+        "sample_rate_hz": 96000,
+        "block_samples": 64,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 4095
+      }
+    ],
+    "trial": 2
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2473984,
+      "private_after_bytes": 5574656,
+      "working_set_before_bytes": 12701696,
+      "working_set_after_bytes": 16244736,
+      "peak_working_set_bytes": 16244736
+    },
+    "timestamp": "2026-12-16T20:14:30.907+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 212.222461,
+        "p95_us": 222.7,
+        "p99_us": 255.6,
+        "max_us": 293.4,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "classic",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 4,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 2
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2469888,
+      "private_after_bytes": 7507968,
+      "working_set_before_bytes": 12709888,
+      "working_set_after_bytes": 18182144,
+      "peak_working_set_bytes": 18182144
+    },
+    "timestamp": "2026-12-16T20:14:31.792+01:00",
+    "results": [
+      {
+        "callbacks": 1500,
+        "mean_us": 256.1778,
+        "p95_us": 347.2,
+        "p99_us": 394.3,
+        "max_us": 488.6,
+        "budget_us": 666.666667,
+        "over_budget": 0,
+        "case": "hq",
+        "mode": "HQ",
+        "sample_rate_hz": 96000,
+        "block_samples": 64,
+        "channels": 2,
+        "instances": 4,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 4095
+      }
+    ],
+    "trial": 2
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2469888,
+      "private_after_bytes": 8425472,
+      "working_set_before_bytes": 12701696,
+      "working_set_after_bytes": 18964480,
+      "peak_working_set_bytes": 18964480
+    },
+    "timestamp": "2026-12-16T20:14:32.22+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 431.523047,
+        "p95_us": 471.8,
+        "p99_us": 557.6,
+        "max_us": 641.0,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "classic",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 8,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 2
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2457600,
+      "private_after_bytes": 11689984,
+      "working_set_before_bytes": 12697600,
+      "working_set_after_bytes": 22343680,
+      "peak_working_set_bytes": 22343680
+    },
+    "timestamp": "2026-12-16T20:14:33.978+01:00",
+    "results": [
+      {
+        "callbacks": 1500,
+        "mean_us": 518.6008,
+        "p95_us": 738.5,
+        "p99_us": 963.2,
+        "max_us": 1609.9,
+        "budget_us": 666.666667,
+        "over_budget": 182,
+        "case": "hq",
+        "mode": "HQ",
+        "sample_rate_hz": 96000,
+        "block_samples": 64,
+        "channels": 2,
+        "instances": 8,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 4095
+      }
+    ],
+    "trial": 2
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2461696,
+      "private_after_bytes": 3555328,
+      "working_set_before_bytes": 12685312,
+      "working_set_after_bytes": 14229504,
+      "peak_working_set_bytes": 14229504
+    },
+    "timestamp": "2026-12-16T20:14:34.126+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 53.070703,
+        "p95_us": 57.5,
+        "p99_us": 72.8,
+        "max_us": 85.9,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "classic",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 3
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2482176,
+      "private_after_bytes": 3571712,
+      "working_set_before_bytes": 12709888,
+      "working_set_after_bytes": 14245888,
+      "peak_working_set_bytes": 14245888
+    },
+    "timestamp": "2026-12-16T20:14:34.28+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 54.09707,
+        "p95_us": 57.6,
+        "p99_us": 60.2,
+        "max_us": 104.3,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "clean",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 3
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2478080,
+      "private_after_bytes": 3579904,
+      "working_set_before_bytes": 12713984,
+      "working_set_after_bytes": 14262272,
+      "peak_working_set_bytes": 14262272
+    },
+    "timestamp": "2026-12-16T20:14:34.552+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 201.117578,
+        "p95_us": 226.6,
+        "p99_us": 271.2,
+        "max_us": 324.5,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "lite",
+        "mode": "Lite",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 511
+      }
+    ],
+    "trial": 3
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2494464,
+      "private_after_bytes": 3588096,
+      "working_set_before_bytes": 12722176,
+      "working_set_after_bytes": 14266368,
+      "peak_working_set_bytes": 14266368
+    },
+    "timestamp": "2026-12-16T20:14:34.851+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 217.006055,
+        "p95_us": 222.8,
+        "p99_us": 321.9,
+        "max_us": 388.6,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "hq",
+        "mode": "HQ",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 2047
+      }
+    ],
+    "trial": 3
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2465792,
+      "private_after_bytes": 3559424,
+      "working_set_before_bytes": 12693504,
+      "working_set_after_bytes": 14237696,
+      "peak_working_set_bytes": 14237696
+    },
+    "timestamp": "2026-12-16T20:14:35.031+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 83.563281,
+        "p95_us": 116.8,
+        "p99_us": 126.7,
+        "max_us": 162.8,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "ms",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 3
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2490368,
+      "private_after_bytes": 3575808,
+      "working_set_before_bytes": 12713984,
+      "working_set_after_bytes": 14249984,
+      "peak_working_set_bytes": 14249984
+    },
+    "timestamp": "2026-12-16T20:14:35.182+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 53.920117,
+        "p95_us": 55.1,
+        "p99_us": 59.1,
+        "max_us": 71.3,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "guard",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 3
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2469888,
+      "private_after_bytes": 3563520,
+      "working_set_before_bytes": 12697600,
+      "working_set_after_bytes": 14237696,
+      "peak_working_set_bytes": 14237696
+    },
+    "timestamp": "2026-12-16T20:14:35.333+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 57.214648,
+        "p95_us": 71.0,
+        "p99_us": 86.4,
+        "max_us": 107.2,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "punch",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 3
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2478080,
+      "private_after_bytes": 3567616,
+      "working_set_before_bytes": 12705792,
+      "working_set_after_bytes": 14245888,
+      "peak_working_set_bytes": 14245888
+    },
+    "timestamp": "2026-12-16T20:14:35.493+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 61.642188,
+        "p95_us": 64.4,
+        "p99_us": 71.1,
+        "max_us": 144.4,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "adaptive",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 3
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2473984,
+      "private_after_bytes": 3575808,
+      "working_set_before_bytes": 12705792,
+      "working_set_after_bytes": 14254080,
+      "peak_working_set_bytes": 14254080
+    },
+    "timestamp": "2026-12-16T20:14:35.654+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 53.300391,
+        "p95_us": 58.2,
+        "p99_us": 72.6,
+        "max_us": 96.9,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "classic",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 3
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2478080,
+      "private_after_bytes": 4341760,
+      "working_set_before_bytes": 12709888,
+      "working_set_after_bytes": 15015936,
+      "peak_working_set_bytes": 15015936
+    },
+    "timestamp": "2026-12-16T20:14:35.959+01:00",
+    "results": [
+      {
+        "callbacks": 1500,
+        "mean_us": 60.4924,
+        "p95_us": 76.7,
+        "p99_us": 108.6,
+        "max_us": 151.8,
+        "budget_us": 666.666667,
+        "over_budget": 0,
+        "case": "hq",
+        "mode": "HQ",
+        "sample_rate_hz": 96000,
+        "block_samples": 64,
+        "channels": 2,
+        "instances": 1,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 4095
+      }
+    ],
+    "trial": 3
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2465792,
+      "private_after_bytes": 5578752,
+      "working_set_before_bytes": 12693504,
+      "working_set_after_bytes": 16244736,
+      "peak_working_set_bytes": 16244736
+    },
+    "timestamp": "2026-12-16T20:14:36.229+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 212.361719,
+        "p95_us": 218.9,
+        "p99_us": 245.7,
+        "max_us": 281.0,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "classic",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 4,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 3
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2482176,
+      "private_after_bytes": 7516160,
+      "working_set_before_bytes": 12709888,
+      "working_set_after_bytes": 18186240,
+      "peak_working_set_bytes": 18186240
+    },
+    "timestamp": "2026-12-16T20:14:37.107+01:00",
+    "results": [
+      {
+        "callbacks": 1500,
+        "mean_us": 251.113333,
+        "p95_us": 339.1,
+        "p99_us": 386.8,
+        "max_us": 499.6,
+        "budget_us": 666.666667,
+        "over_budget": 0,
+        "case": "hq",
+        "mode": "HQ",
+        "sample_rate_hz": 96000,
+        "block_samples": 64,
+        "channels": 2,
+        "instances": 4,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 4095
+      }
+    ],
+    "trial": 3
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2469888,
+      "private_after_bytes": 8491008,
+      "working_set_before_bytes": 12693504,
+      "working_set_after_bytes": 19030016,
+      "peak_working_set_bytes": 19030016
+    },
+    "timestamp": "2026-12-16T20:14:37.529+01:00",
+    "results": [
+      {
+        "callbacks": 512,
+        "mean_us": 431.08125,
+        "p95_us": 477.9,
+        "p99_us": 624.7,
+        "max_us": 688.4,
+        "budget_us": 5333.333333,
+        "over_budget": 0,
+        "case": "classic",
+        "mode": "Classic",
+        "sample_rate_hz": 48000,
+        "block_samples": 256,
+        "channels": 2,
+        "instances": 8,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 0
+      }
+    ],
+    "trial": 3
+  },
+  {
+    "schema": 1,
+    "os": "Windows 11",
+    "cpu_model": "AMD Ryzen 9 8945HS w/ Radeon 780M Graphics",
+    "logical_cpus": 16,
+    "physical_cores": 8,
+    "compiler": "MSVC 195035721",
+    "debug": false,
+    "fixtures": "synthetic stereo kick, sine and noise",
+    "memory": {
+      "private_before_bytes": 2457600,
+      "private_after_bytes": 11673600,
+      "working_set_before_bytes": 12689408,
+      "working_set_after_bytes": 22339584,
+      "peak_working_set_bytes": 22339584
+    },
+    "timestamp": "2026-12-16T20:14:39.262+01:00",
+    "results": [
+      {
+        "callbacks": 1500,
+        "mean_us": 538.8656,
+        "p95_us": 870.5,
+        "p99_us": 1294.7,
+        "max_us": 2004.0,
+        "budget_us": 666.666667,
+        "over_budget": 239,
+        "case": "hq",
+        "mode": "HQ",
+        "sample_rate_hz": 96000,
+        "block_samples": 64,
+        "channels": 2,
+        "instances": 8,
+        "clip_factor": 1,
+        "clip_enabled": false,
+        "latency_samples": 4095
+      }
+    ],
+    "trial": 3
+  }
+]

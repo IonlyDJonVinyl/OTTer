@@ -10,6 +10,14 @@
 #include <limits>
 #include <numeric>
 
+#if JUCE_WINDOWS
+ #ifndef NOMINMAX
+  #define NOMINMAX
+ #endif
+ #include <windows.h>
+ #include <psapi.h>
+#endif
+
 #if defined(_WIN32) && defined(_MSC_VER) && defined(_DEBUG)
  #include <crtdbg.h>
  #include <cstdlib>
@@ -184,7 +192,7 @@ static int renderSvgs (const StringArray& args)
     const File out = File::getCurrentWorkingDirectory().getChildFile (args[0]);
     const int w = args[1].getIntValue();
     OwnedArray<Drawable> ds;
-    Rectangle<float> vb;
+    juce::Rectangle<float> vb;
     for (int i = 2; i < args.size(); ++i)
     {
         auto xml = XmlDocument::parse (File::getCurrentWorkingDirectory().getChildFile (args[i]));
@@ -1997,7 +2005,17 @@ static String benchmarkCompiler()
 #endif
 }
 
-static int runBenchmark (bool multi = false, bool protectedProfile = false)
+struct BenchmarkCase
+{
+    const char* name;
+    int mode;
+    const char* parameter = nullptr;
+    float value = 0.0f;
+};
+
+static int runBenchmark (bool multi = false, bool protectedProfile = false,
+                         const BenchmarkCase* single = nullptr,
+                         int singleRate = 48000, int singleBlock = 256, int singleInstances = 1)
 {
     using Clock = std::chrono::steady_clock;
     using Microseconds = std::chrono::duration<double, std::micro>;
@@ -2021,6 +2039,17 @@ static int runBenchmark (bool multi = false, bool protectedProfile = false)
     };
 
     Array<var> results;
+   #if JUCE_WINDOWS
+    PROCESS_MEMORY_COUNTERS_EX before {};
+    PROCESS_MEMORY_COUNTERS_EX after {};
+    const auto readMemory = [] (PROCESS_MEMORY_COUNTERS_EX& counters)
+    {
+        return K32GetProcessMemoryInfo (GetCurrentProcess(),
+                                        reinterpret_cast<PROCESS_MEMORY_COUNTERS*> (&counters),
+                                        sizeof (counters)) != 0;
+    };
+    bool memoryCaptured = false;
+   #endif
     constexpr int transitionRepeats = 12;
     auto measure = [&] (int rate, int block, int mode, const char* scenario,
                         int clipFactor = 0, int instanceCount = 1)
@@ -2037,6 +2066,9 @@ static int runBenchmark (bool multi = false, bool protectedProfile = false)
         const int captureBlocks = live ? transitionBlocks : jmax (512, inputBlocks);
         jassert (! live || instanceCount == 1);
 
+       #if JUCE_WINDOWS
+        if (single != nullptr) memoryCaptured = readMemory (before);
+       #endif
         struct Instance
         {
             Instance (int block, int offset) : buffer (2, block), inputBlock (offset) {}
@@ -2065,6 +2097,8 @@ static int runBenchmark (bool multi = false, bool protectedProfile = false)
                 setP (p, pid::subAmount, 60.0f);
                 setP (p, pid::adaptiveRelease, 60.0f);
             }
+            if (single != nullptr && single->parameter != nullptr)
+                setP (p, single->parameter, single->value);
             p.prepareToPlay ((double) rate, block);
             instances.push_back (std::move (instance));
         }
@@ -2140,6 +2174,9 @@ static int runBenchmark (bool multi = false, bool protectedProfile = false)
             }
         }
 
+       #if JUCE_WINDOWS
+        if (single != nullptr) memoryCaptured = readMemory (after) && memoryCaptured;
+       #endif
         const double budget = 1.0e6 * block / rate;
         auto row = statsObject (callbackTimes, budget);
         auto& object = *row.getDynamicObject();
@@ -2170,7 +2207,18 @@ static int runBenchmark (bool multi = false, bool protectedProfile = false)
         results.add (std::move (row));
     };
 
-    if (multi)
+    if (single != nullptr)
+    {
+        measure (singleRate, singleBlock, single->mode, single->name, 0, singleInstances);
+       #if JUCE_WINDOWS
+        if (! memoryCaptured)
+        {
+            std::cerr << "Could not read Windows process memory counters.\n";
+            return 1;
+        }
+       #endif
+    }
+    else if (multi)
     {
         for (int rate : { 48000, 96000 })
             for (int block : { 64, 256 })
@@ -2208,6 +2256,18 @@ static int runBenchmark (bool multi = false, bool protectedProfile = false)
     object.setProperty ("debug", false);
 #endif
     object.setProperty ("fixtures", "synthetic stereo kick, sine and noise");
+   #if JUCE_WINDOWS
+    if (single != nullptr)
+    {
+        auto* memory = new DynamicObject();
+        memory->setProperty ("private_before_bytes", (int64) before.PrivateUsage);
+        memory->setProperty ("private_after_bytes", (int64) after.PrivateUsage);
+        memory->setProperty ("working_set_before_bytes", (int64) before.WorkingSetSize);
+        memory->setProperty ("working_set_after_bytes", (int64) after.WorkingSetSize);
+        memory->setProperty ("peak_working_set_bytes", (int64) after.PeakWorkingSetSize);
+        object.setProperty ("memory", var (memory));
+    }
+   #endif
     if (multi)
     {
         object.setProperty ("schedule", "sequential instances on one thread per audio block");
@@ -3038,6 +3098,29 @@ int main (int argc, char** argv)
     if (argc >= 2 && String (argv[1]) == "--sub-report")
         return subProtectReport (argc > 2 ? String (argv[2]) : String());
 
+    if (argc >= 2 && String (argv[1]) == "--bench-case")
+    {
+        const BenchmarkCase cases[] {
+            { "classic", classic }, { "lite", linearLite }, { "hq", linearHQ },
+            { "clean", classic, pid::cleanSplit, 1.0f }, { "ms", classic, pid::ms, 1.0f },
+            { "guard", classic, pid::guard, 1.0f }, { "punch", classic, pid::punch, 50.0f },
+            { "adaptive", classic, pid::adaptiveRelease, 60.0f },
+        };
+        if (argc == 6)
+        {
+            const String rate (argv[3]), block (argv[4]), count (argv[5]);
+            if ((rate == "48000" || rate == "96000")
+                && (block == "64" || block == "256" || block == "1024")
+                && (count == "1" || count == "4" || count == "8"))
+                for (const auto& testCase : cases)
+                    if (String (argv[2]) == testCase.name)
+                        return runBenchmark (false, false, &testCase,
+                                             rate.getIntValue(), block.getIntValue(), count.getIntValue());
+        }
+        std::cerr << "Usage: OTTerTests --bench-case <classic|lite|hq|clean|ms|guard|punch|adaptive>"
+                     " <48000|96000> <64|256|1024> <1|4|8>\n";
+        return 2;
+    }
     if (argc == 2 && String (argv[1]) == "--bench")
         return runBenchmark();
     if (argc >= 2 && String (argv[1]) == "--bench-multi")

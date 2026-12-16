@@ -65,3 +65,30 @@ Use the same Release executable and redirect the JSON output from `OTTerTests.ex
 | Protected | 8 | 9,822 | 862 | 149.81 | 198.22 |
 
 Eight HQ instances at 96 kHz and 64 samples missed 543 of 1,500 deadlines with defaults and 651 of 1,500 with protection enabled. Eight Classic instances missed zero deadlines with defaults and two with protection enabled across their four cases. The two profiles ran separately. Scheduler and clock variation can affect the comparison, and the serial schedule excludes DAW routing and parallel track processing.
+
+
+## Individual features and process memory
+
+Start a fresh Windows Release test process per case. For example, run `OTTerTests.exe --bench-case clean 48000 256 1` or `OTTerTests.exe --bench-case hq 96000 64 8`. The available cases are Classic, Lite, HQ, Clean Split, M/S, Noise Guard, Punch Protect (50%) and Adaptive Release (60%). Feature cases start with Classic and enable one feature. The timing window and synthetic fixture match the serial benchmark.
+
+The Windows [process memory counters](https://learn.microsoft.com/en-us/windows/win32/api/psapi/ns-psapi-process_memory_counters_ex) are read outside the callback, before creating instances and after processing but before destroying the fixture and instances. Extra private MiB is the change in private committed memory for the whole test process, including its buffers and timing storage. The peak working set covers the process lifetime. These are process-level measurements and include test-harness and OS effects.
+
+Measured on December 16, 2026 on the Windows 11 Ryzen 9 8945HS machine with MSVC 195035721 in Release. The 42 fresh-process captures include three runs per row, with the 48 kHz Classic single-instance baseline repeated in both sets. [Raw timing and memory counters](measurements/processor-isolated-cases.json)
+
+| Case | kHz | Block | Instances | Runs | Median mean µs | Median p99 µs | Max µs | Misses | Median extra private MiB | Median peak working set MiB |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| classic | 48 | 256 | 1 | 6 | 53.03 | 70.60 | 118.30 | 0 | 1.04 | 13.58 |
+| clean | 48 | 256 | 1 | 3 | 54.10 | 60.20 | 181.90 | 0 | 1.05 | 13.59 |
+| lite | 48 | 256 | 1 | 3 | 201.25 | 246.20 | 324.50 | 0 | 1.05 | 13.60 |
+| hq | 48 | 256 | 1 | 3 | 217.01 | 268.30 | 409.90 | 0 | 1.05 | 13.60 |
+| ms | 48 | 256 | 1 | 3 | 83.56 | 117.40 | 187.80 | 0 | 1.05 | 13.58 |
+| guard | 48 | 256 | 1 | 3 | 53.92 | 72.50 | 116.40 | 0 | 1.04 | 13.59 |
+| punch | 48 | 256 | 1 | 3 | 57.27 | 75.10 | 134.80 | 0 | 1.05 | 13.58 |
+| adaptive | 48 | 256 | 1 | 3 | 61.64 | 77.90 | 144.40 | 0 | 1.04 | 13.60 |
+| hq | 96 | 64 | 1 | 3 | 61.12 | 108.60 | 173.00 | 0 | 1.78 | 14.34 |
+| classic | 48 | 256 | 4 | 3 | 212.36 | 255.60 | 342.00 | 0 | 2.97 | 15.49 |
+| hq | 96 | 64 | 4 | 3 | 256.18 | 394.30 | 666.60 | 0 | 4.80 | 17.34 |
+| classic | 48 | 256 | 8 | 3 | 431.52 | 624.70 | 688.40 | 0 | 5.72 | 18.13 |
+| hq | 96 | 64 | 8 | 3 | 537.00 | 1027.10 | 2004.00 | 742 | 8.79 | 21.31 |
+
+The eight-HQ case at 96 kHz / 64 samples missed 742 of 4,500 deadlines. At 48 kHz / 256 samples, Lite and HQ were the most expensive single-instance cases in this capture. M/S had the largest median mean of the individually enabled Classic features. Applying these numbers to a DAW depends on its routing and scheduling.

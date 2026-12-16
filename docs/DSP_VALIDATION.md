@@ -41,7 +41,7 @@ After editor changes, use `--shot docs/screenshot.png` and `--shot docs/screensh
 
 ## Windows Release verification
 
-The suite passed all 294 automated checks. A separate JUCE VST3 host smoke run loaded the shipping binary at 48 and 96 kHz, round-tripped project state, verified original dry at the reported sample delay and enabled the stereo key bus. The normal Windows CI runs the same smoke command against its own VST3 artifact.
+The suite passed all 294 automated checks. A separate JUCE VST3 host smoke run loaded the shipping binary at 48 and 96 kHz, round-tripped project state, verified original dry at the reported sample delay and enabled the stereo key bus. The normal Windows CI runs the same smoke command against its own VST3 artifact. The expanded check loads a second instance, restores state into that instance in non-realtime mode, verifies that automating Mix changes the output, and checks host bypass against delayed input.
 
 ```text
 loaded Otter Collective OTTer 1.0.0, latency 2047
@@ -53,4 +53,8 @@ loaded Otter Collective OTTer 1.0.0, latency 4095
 VST3 SMOKE PASSED
 ```
 
-The separate [Windows Debug CRT heap check](REALTIME.md) passed 40 checks and observed zero allocator operations in 34 monitored processor callback cases. The owner opened the installed Release VST3 on the FL Studio Master and provided a screenshot of the current editor. Playback, routing, project recall and human audition in FL Studio remain open, as does Release wrapper heap tracing. The smoke harness does not certify third-party host behavior.
+In the expanded local run, the second-instance offline render and host bypass each had zero peak residual at both rates. The wet signal after automating Mix differed from Mix 0% by peak absolute values of 0.10332 and 0.114933 at 48 and 96 kHz.
+
+The separate [Windows Debug CRT heap check](REALTIME.md) passed 40 checks and observed zero allocator operations in 34 monitored processor callback cases. The owner opened the installed Release VST3 on the FL Studio Master and provided a screenshot of the current editor. Playback, routing, automation, offline export and project recall in FL Studio remain open, as does Release wrapper heap tracing.
+
+A local owner-machine audition export compared the real Xfer OTT 1.37 with the OTTer Classic crossover and default 1.3.1 model. The same four-second 48 kHz drum source was rendered at 100% Depth and Time. The comparison compensated for the reported two samples of Xfer latency. Both exports measured −23.60 dBFS RMS after matching levels and preserving 1 dB of peak headroom. To reproduce, run `OTTerTests --vs-ott <OTT.vst3> <new-directory> --listen <48-kHz-WAV>`. Phase 24 listening acceptance remains open. The smoke harness does not certify third-party host behavior.
