@@ -2413,7 +2413,9 @@ static void auditionChecks()
         MidiBuffer midi;
         bool drySeen = false;
         float last = 0.0f, maxStep = 0.0f;
-        for (int i = 0; i < 53; ++i)
+        // The edit is applied by a 20 Hz timer on the message thread. CI hosts
+        // can deliver those ticks late, so keep rendering until the hold ends.
+        for (int i = 0; i < 53 || (i < 93 && p.auditionChangePending()); ++i)
         {
             if (i == 3) p.selectComparison (0);
             buffer.makeCopyOf (tone, true);
@@ -2429,10 +2431,13 @@ static void auditionChecks()
             drySeen |= exactDry;
             MessageManager::getInstance()->runDispatchLoopUntil (10);
         }
-        check (idleReady && drySeen && !p.auditionChangePending() && maxStep < 0.024f
-                   && p.currentComparison() == 0 && p.apvts.getRawParameterValue (pid::outGain)->load() == -6,
+        const bool settled = ! p.auditionChangePending();
+        const bool selected = p.currentComparison() == 0 && p.apvts.getRawParameterValue (pid::outGain)->load() == -6;
+        check (idleReady && drySeen && settled && maxStep < 0.024f && selected,
                "A/B playback uses a continuous ramp through aligned dry",
-               String (maxStep, 6) + " maximum adjacent sample step");
+               String (maxStep, 6) + " maximum adjacent sample step, ready " + String ((int) idleReady)
+                   + ", dry " + String ((int) drySeen) + ", settled " + String ((int) settled)
+                   + ", selected " + String ((int) selected));
     }
 
     {
