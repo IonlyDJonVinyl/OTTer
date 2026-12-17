@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.1 (2026-12-17)
+- The plugin is now listed under the PEPPY vendor name instead of Otter Collective.
+
 ## Unreleased
 - Added a GitHub release check. The OTTer version button in the header queries the public releases feed and shows an in-editor notice with a release link when a newer stable release exists.
 - Added CI packaging for Windows x64 and universal macOS (arm64 + Intel) VST3 and standalone builds.
