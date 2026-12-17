@@ -112,6 +112,8 @@ OTTerView::OTTerView (OTTerProcessor& p)
     xLow.setDoubleClickReturnValue (true, 88.3);
 
     addChildComponent (nerdZone);
+    addChildComponent (updateNotice);
+    header.onCheckForUpdates = [this] { updateNotice.checkManually(); };
 
     setSize (layout::mainW, layout::height);
     startTimerHz (30);
@@ -231,6 +233,7 @@ void OTTerView::resized()
     xLow.setBounds  (margin, rowTop (1) + rowH + 2, gainColW, rowGap - 4);
 
     nerdZone.setBounds (mainW, 0, nerdW, height);
+    updateNotice.setBounds (getLocalBounds());
 }
 
 void OTTerView::timerCallback()

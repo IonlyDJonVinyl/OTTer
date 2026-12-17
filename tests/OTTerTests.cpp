@@ -2,6 +2,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "../Source/PluginProcessor.h"
 #include "../Source/ui/Thresholds.h"
+#include "../Source/ui/UpdateNotice.h"
 
 #include <array>
 #include <complex>
@@ -126,22 +127,79 @@ static float nullDb (const AudioBuffer<float>& in, const AudioBuffer<float>& out
     return Decibels::gainToDecibels (worst, -200.0f);
 }
 
+static Component* findControl (Component& root, const String& id)
+{
+    if (root.getComponentID() == id) return &root;
+    for (auto* child : root.getChildren())
+        if (auto* found = findControl (*child, id)) return found;
+    return nullptr;
+}
+
+static ReleaseCheck::Result releaseFixture (const String& tag)
+{
+    var release (new DynamicObject());
+    auto& object = *release.getDynamicObject();
+    object.setProperty ("tag_name", tag);
+    object.setProperty ("draft", false);
+    object.setProperty ("prerelease", false);
+    object.setProperty ("html_url", "https://example.com/ignored");
+    return ReleaseCheck::parseResponse (200, JSON::toString (release));
+}
+
+static void releaseChecks()
+{
+    using State = ReleaseCheck::State;
+    const auto next = releaseFixture ("v999.10.2");
+    check (next.state == State::updateAvailable && next.version == "999.10.2"
+           && next.releaseUrl == "https://github.com/IonlyDJonVinyl/OTTer/releases/tag/v999.10.2",
+           "update links target the validated OTTer release tag", next.releaseUrl);
+    check (releaseFixture (OTTER_VERSION).state == State::upToDate
+           && releaseFixture ("v" OTTER_VERSION "+build.2").state == State::upToDate
+           && releaseFixture ("0.0.1").state == State::upToDate,
+           "same and older releases stay quiet", OTTER_VERSION);
+    check (releaseFixture ("v999.10.2-rc.1").state == State::noPublicRelease
+           && ReleaseCheck::parseResponse (200, R"({"tag_name":"v999.1.0","draft":true,"prerelease":false})").state == State::noPublicRelease
+           && ReleaseCheck::parseResponse (200, R"({"tag_name":"v999.1.0","draft":false,"prerelease":true})").state == State::noPublicRelease,
+           "drafts and preview releases stay quiet", "stable releases only");
+    check (ReleaseCheck::parseResponse (404, {}).state == State::noPublicRelease
+           && ReleaseCheck::parseResponse (403, {}).state == State::unavailable
+           && ReleaseCheck::parseResponse (200, "bad JSON").state == State::unavailable
+           && releaseFixture ("999.2.0/path").state == State::unavailable
+           && releaseFixture ("v999.02.0").state == State::unavailable,
+           "missing, invalid and failed responses never report an update", "no release, invalid tag, bad response");
+
+    OTTerProcessor processor;
+    std::unique_ptr<AudioProcessorEditor> editor (processor.createEditor());
+    auto* overlay = dynamic_cast<otter::ui::UpdateNotice*> (findControl (*editor, "updateNotice"));
+    auto* version = dynamic_cast<Button*> (findControl (*editor, "checkForUpdates"));
+    auto* later = dynamic_cast<Button*> (findControl (*editor, "updateLater"));
+    auto* link = dynamic_cast<Button*> (findControl (*editor, "viewRelease"));
+    auto* close = dynamic_cast<Button*> (findControl (*editor, "closeUpdate"));
+    const bool present = overlay && version && later && link && close;
+    check (present && ! overlay->isVisible() && ReleaseCheck::getResult().state == State::idle,
+           "editor starts with no update overlay or test network request", "offline fixture");
+    if (! present) return;
+    overlay->present (next);
+    const bool visible = overlay->isVisible() && link->isVisible() && later->isVisible()
+                      && ! link->getBounds().intersects (later->getBounds());
+    later->onClick();
+    check (visible && ! overlay->isVisible(), "Later dismisses the update without leaving the editor", "new release");
+    overlay->present (ReleaseCheck::parseResponse (404, {}));
+    const bool hiddenLink = ! link->isVisible();
+    close->onClick();
+    check (hiddenLink && ! overlay->isVisible(), "an unavailable public release has no download link", "Close dismisses");
+}
+
 // Renders the editor to a PNG while processing a real signal.
-static int screenshot (const String& path, bool nerd, float uiScale = 0.0f, int page = 1)
+static int screenshot (const String& path, bool nerd, float uiScale, int page,
+                       const String& updateTag, bool hover)
 {
     OTTerProcessor p;
     p.prepareToPlay (48000.0, 512);
     std::unique_ptr<AudioProcessorEditor> ed (p.createEditor());
     if (nerd)
     {
-        std::function<Component* (Component&)> findNerd = [&] (Component& c) -> Component*
-        {
-            if (c.getComponentID() == "nerd") return &c;
-            for (auto* ch : c.getChildren())
-                if (auto* f = findNerd (*ch)) return f;
-            return nullptr;
-        };
-        if (auto* b = dynamic_cast<Button*> (findNerd (*ed)))
+        if (auto* b = dynamic_cast<Button*> (findControl (*ed, "nerd")))
             b->triggerClick();
     }
     MessageManager::getInstance()->runDispatchLoopUntil (100);
@@ -174,6 +232,15 @@ static int screenshot (const String& path, bool nerd, float uiScale = 0.0f, int 
         ed->setSize (roundToInt (ed->getWidth() * uiScale), roundToInt (ed->getHeight() * uiScale));
         MessageManager::getInstance()->runDispatchLoopUntil (100);
         std::cout << "window " << ed->getWidth() << " x " << ed->getHeight() << std::endl;
+    }
+    if (updateTag.isNotEmpty())
+    {
+        auto* notice = dynamic_cast<otter::ui::UpdateNotice*> (findControl (*ed, "updateNotice"));
+        if (notice == nullptr) return 1;
+        notice->present (releaseFixture (updateTag));
+        if (hover)
+            if (auto* button = dynamic_cast<Button*> (findControl (*notice, "viewRelease")))
+                button->setState (Button::buttonOver);
     }
     auto img = ed->createComponentSnapshot (ed->getLocalBounds(), true, uiScale > 0.0f ? 1.0f : 1.5f);
     File f (File::getCurrentWorkingDirectory().getChildFile (path));
@@ -3141,16 +3208,38 @@ int main (int argc, char** argv)
     }
     if (argc >= 3 && String (argv[1]) == "--shot")
     {
-        bool nerd = false;
+        bool nerd = false, hover = false;
+        String updateTag;
         float sc = 0.0f;
         int page = 1;
         for (int i = 3; i < argc; ++i)
         {
             if (String (argv[i]) == "--page" && i + 1 < argc) page = String (argv[++i]).getIntValue();
             if (String (argv[i]) == "--nerd") nerd = true;
+            if (String (argv[i]) == "--update" && i + 1 < argc) updateTag = argv[++i];
+            if (String (argv[i]) == "--hover") hover = true;
             if (String (argv[i]) == "--scale" && i + 1 < argc) sc = String (argv[++i]).getFloatValue();
         }
-        return screenshot (argv[2], nerd, sc, page);
+        return screenshot (argv[2], nerd, sc, page, updateTag, hover);
+    }
+    if (argc == 2 && String (argv[1]) == "--check-release")
+    {
+        ReleaseCheck::checkOnce();
+        const auto start = Time::getMillisecondCounterHiRes();
+        while (ReleaseCheck::getResult().state == ReleaseCheck::State::checking
+               && Time::getMillisecondCounterHiRes() - start < 10000.0)
+            MessageManager::getInstance()->runDispatchLoopUntil (30);
+        const auto result = ReleaseCheck::getResult();
+        if (result.state == ReleaseCheck::State::noPublicRelease)
+            std::cout << "No public release on GitHub." << std::endl;
+        else if (result.state == ReleaseCheck::State::updateAvailable || result.state == ReleaseCheck::State::upToDate)
+            std::cout << "Latest stable version " << result.version << std::endl;
+        else
+        {
+            std::cerr << "Release check unavailable." << std::endl;
+            return 1;
+        }
+        return 0;
     }
     if (argc == 3 && String (argv[1]) == "--validate-vst")
         return vsott::validateBuiltVst (argv[2]);
@@ -3363,6 +3452,7 @@ int main (int argc, char** argv)
         check (w2 == 2 * 664 && h2 == 2 * 618, "UI scale is saved and restored", String (w2) + " x " + String (h2));
     }
 
+    releaseChecks();
     crossoverChecks();
     // Compare hostile input against its sanitised equivalent, including an oversized host block.
     {

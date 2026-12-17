@@ -34,11 +34,13 @@ set(OTTER_SOURCES
     Source/ui/Widgets.cpp
     Source/ui/BandMeter.cpp
     Source/ui/Header.cpp
+    Source/ui/ReleaseCheck.cpp
+    Source/ui/UpdateNotice.cpp
     Source/ui/NerdZone.cpp)
 
 target_sources(OTTer PRIVATE ${OTTER_SOURCES})
 
-set(OTTER_DEFS JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
+set(OTTER_DEFS OTTER_VERSION="${PROJECT_VERSION}" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
                JUCE_DISPLAY_SPLASH_SCREEN=0)
 
 target_compile_definitions(OTTer PUBLIC ${OTTER_DEFS})

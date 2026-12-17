@@ -6,6 +6,7 @@
 #include "ui/BandMeter.h"
 #include "ui/Header.h"
 #include "ui/NerdZone.h"
+#include "ui/UpdateNotice.h"
 
 // The whole UI at its design size (otter::layout units). OTTerEditor scales it.
 class OTTerView : public juce::Component, private juce::Timer
@@ -53,6 +54,7 @@ private:
     std::unique_ptr<SliderAttachment> xHighAtt, xLowAtt;
 
     otter::ui::NerdZone nerdZone;
+    otter::ui::UpdateNotice updateNotice;
     bool nerdOpen = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OTTerView)

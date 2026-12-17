@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Added a GitHub release check. The OTTer version button in the header queries the public releases feed and shows an in-editor notice with a release link when a newer stable release exists.
+- Added CI packaging for Windows x64 and universal macOS (arm64 + Intel) VST3 and standalone builds.
 - Added isolated feature timing and Windows process memory measurements. Expanded the VST3 smoke test and added local RMS-matched renders for OTT 1.37 listening comparisons.
 - Added optional serial multi-instance benchmarking and a Windows Debug CRT callback heap check. Published local benchmark results and heap coverage.
 - Added an optional Xfer OTT 1.37 static fit, measured against the installed VST3. The 1.3.1 model remains the default.

@@ -13,9 +13,16 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
 
+    std::function<void()> onCheckForUpdates;
     static constexpr int pawOverhang = 18;
 
 private:
+    struct VersionButton final : juce::Button
+    {
+        VersionButton();
+        void paintButton (juce::Graphics&, bool, bool) override;
+    } versionButton;
+
     juce::Rectangle<float> panelArea() const;
     juce::AffineTransform otterTransform() const;
 

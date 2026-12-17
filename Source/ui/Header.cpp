@@ -55,10 +55,27 @@ static constexpr float artInset = 4.0f;         // px from the panel's left edge
 static constexpr float artWhiskerTips = 925.0f;  // svg x where the whiskers end
 static const Rectangle<float> artPawOverhang { 170.0f, 462.0f, 340.0f, 68.0f }; // svg area allowed below the edge
 
+Header::VersionButton::VersionButton() : Button ("Check for updates")
+{
+    setComponentID ("checkForUpdates");
+    setTooltip ("Check GitHub for OTTer updates");
+    setMouseCursor (MouseCursor::PointingHandCursor);
+    setMouseClickGrabsKeyboardFocus (false);
+}
+
+void Header::VersionButton::paintButton (Graphics& g, bool hover, bool down)
+{
+    g.setColour (hover || down ? col::orange : col::textDim);
+    g.setFont (font (12.0f, Weight::semibold));
+    g.drawText ("v" OTTER_VERSION, getLocalBounds().withTrimmedRight (10), Justification::centredRight);
+}
+
 Header::Header()
 {
     mascot = loadSvg (BinaryData::OTTermascot_svg, BinaryData::OTTermascot_svgSize, "OTTer-mascot.svg");
-    setInterceptsMouseClicks (false, false);
+    setInterceptsMouseClicks (false, true);
+    versionButton.onClick = [this] { if (onCheckForUpdates) onCheckForUpdates(); };
+    addAndMakeVisible (versionButton);
 }
 
 Rectangle<float> Header::panelArea() const
@@ -77,6 +94,8 @@ AffineTransform Header::otterTransform() const
 
 void Header::resized()
 {
+    versionButton.setBounds (getWidth() - 65, 0, 65, 26);
+
     // Wordmark as glyph paths so it can carry gradients and a shadow.
     const Font f = wordmark (100.0f);
     GlyphArrangement a, b;
@@ -141,8 +160,5 @@ void Header::paint (Graphics& g)
     g.setGradientFill (ColourGradient (Colour (0xffff9a40), 0, wb.getY(), Colour (0xffff7a1c), 0, wb.getBottom(), false));
     g.fillPath (wordEr);
 
-    g.setColour (col::textFaint);
-    g.setFont (font (9.5f, Weight::regular, 0.1f));
-    g.drawText ("v1.0", p.reduced (10.0f, 7.0f), Justification::topRight, false);
 }
 } // namespace otter::ui
