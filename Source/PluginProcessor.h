@@ -69,6 +69,7 @@ namespace pid
     inline constexpr const char* dynamicsLookahead = "dynamicsLookahead";
     inline constexpr const char* staticFit137 = "staticFit137";
     inline constexpr const char* instances = "instances";
+    inline constexpr const char* firHighGuard = "firHighGuard";
     // per band suffixes
     inline constexpr const char* thrDown = "thrdown";
     inline constexpr const char* thrUp   = "thrup";
@@ -95,7 +96,8 @@ enum AutoGainMode { autoAdaptive, autoLearn, autoLearned };
 enum Engine { ottModel = 0, legacyV1 = 1 };
 
 // v1 was untagged. v2 added the engine. v3 defaults to crossover-matched Delta.
-inline constexpr int stateVersion = 3;
+// v4 enables FIR High Guard on new instances. Older projects retain their detector.
+inline constexpr int stateVersion = 4;
 
 // The Time parameter (0-100, default 50) as OTT's Time in percent (0-1000 %, default 100 %):
 // linear 0-100 % on the lower half, exponential 100-1000 % on the upper half.
@@ -269,6 +271,7 @@ private:
     std::atomic<float>* pSubAmount;
     std::atomic<float>* pSubFrequency;
     std::atomic<float>* pInstances;
+    std::atomic<float>* pFirHighGuard;
     otter::SubProtect subProtect[otter::maxInstances];
     bool subProtectActive = false;
     std::atomic<float>* pEngine;
@@ -289,7 +292,15 @@ private:
 
     // The control thread builds a free bank. The audio thread owns active and retiring banks.
     // Only the two atomic indices transfer ownership between threads.
-    struct FirBank { otter::Fir low[2], high[2]; }; // Mode indices are HQ and Lite.
+    struct FirBank
+    {
+        otter::Fir low[2], high[2]; // Mode indices are HQ and Lite.
+        juce::dsp::LinkwitzRileyFilter<float> midToHighKey;
+    };
+    juce::SmoothedValue<float> firGuardMix;
+    std::vector<float> firBankMix;
+    static constexpr int modelStep = 32;
+    float highKeyPower[otter::maxInstances][2][modelStep];
     FirBank firBanks[2];
     std::atomic<int> freeFirBank { -1 }, pendingFirBank { -1 };
     int activeFirBank = 0, retiringFirBank = -1, firWarmup = 0;

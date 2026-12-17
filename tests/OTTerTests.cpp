@@ -1,6 +1,7 @@
 // Offline checks for OTTer's DSP. Run: OTTerTests.exe  (exit code 0 = all passed)
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "../Source/PluginProcessor.h"
+#include "FirHighProbe.h"
 #include "../Source/ui/Thresholds.h"
 #include "../Source/ui/UpdateNotice.h"
 
@@ -1114,6 +1115,14 @@ static void parameterOrderChecks()
     }
     check (ordered && priorParameterCount == 69, "P2 controls follow the existing parameter IDs",
            String (priorParameterCount) + " original controls");
+    ids.addArray ({ "externalSidechain", "outputLimitMode", "outputLimitCeiling", "firSlope", "cleanSplit",
+                    "dynamicsLookahead", "clipCurve", "adaptiveGuard", "staticFit137", "instances", "firHighGuard" });
+    for (int i = 0; i < ids.size(); ++i)
+    {
+        const auto* param = p.apvts.getParameter (ids[i]);
+        ordered = ordered && param != nullptr && param->getParameterIndex() == i;
+    }
+    check (ordered, "v1.1.1 order preserved and FIR High Guard appended", String (ids.size()) + " controls");
 }
 
 static bool bitwiseEqual (const AudioBuffer<float>& a, const AudioBuffer<float>& b, int start = 0)
@@ -1636,6 +1645,155 @@ static void externalSidechainChecks()
                String (mode) + ", expected delay " + String (expected) + ", detected gain onset "
                    + String (first - n / 2) + " samples");
     }
+}
+
+static void firHighGuardChecks()
+{
+    constexpr firprobe::Pair mixed { 997, -18, -70 }, isolated { 0, -18, -70 }, shoulder { 2000, -18, -70 };
+    constexpr int block = 137;
+    const auto render = [=] (const AudioBuffer<float>& input, int rate, int mode, bool guard,
+                            int engine = ottModel, bool ahead = false, bool external = false)
+    {
+        OTTerProcessor p;
+        if (external)
+        {
+            auto layout = p.getBusesLayout();
+            layout.inputBuses.set (1, AudioChannelSet::stereo());
+            if (! p.setBusesLayout (layout)) return AudioBuffer<float>();
+            setP (p, pid::externalSidechain, 1.0f);
+        }
+        setP (p, pid::mode, (float) mode);
+        setP (p, pid::engine, (float) engine);
+        setP (p, pid::firHighGuard, guard ? 1.0f : 0.0f);
+        setP (p, pid::dynamicsLookahead, ahead ? 1.0f : 0.0f);
+        p.prepareToPlay (rate, block);
+        return run (p, input, block);
+    };
+
+    for (int rate : { 44100, 48000, 96000 })
+    {
+        const auto input = firprobe::signal (rate, mixed);
+        const auto reference = render (input, rate, classic, false);
+        const double classicGain = firprobe::gain (reference, rate, mixed);
+        check (bitwiseEqual (reference, render (input, rate, classic, true)),
+               "FIR High Guard leaves Classic bit-exact", String (rate));
+        for (int mode : { linearHQ, linearLite })
+        {
+            const auto context = String (mode == linearHQ ? "HQ " : "Lite ") + String (rate);
+            const auto old = render (input, rate, mode, false);
+            const auto fixed = render (input, rate, mode, true);
+            const double before = firprobe::gain (old, rate, mixed);
+            const double after = firprobe::gain (fixed, rate, mixed);
+            check (before > 32.5 && before < 33.6 && std::abs (after - classicGain) < 0.5
+                       && after > 17.5 && after < 19.0,
+                   "FIR HIGH avoids excess lift at 7073 Hz " + context,
+                   String (before, 3) + " to " + String (after, 3) + " dB, Classic " + String (classicGain, 3));
+
+            const auto only = firprobe::signal (rate, isolated);
+            const auto quiet = firprobe::gain (render (only, rate, mode, true), rate, isolated);
+            const auto original = firprobe::gain (render (only, rate, mode, false), rate, isolated);
+            check (quiet > 32 && std::abs (quiet - original) < 0.02,
+                   "Isolated quiet HIGH retains its lift " + context, String (quiet, 3) + " dB");
+            if (rate != 48000) continue;
+
+            const auto shoulderSignal = firprobe::signal (rate, shoulder);
+            const auto nearGain = firprobe::gain (render (shoulderSignal, rate, mode, true), rate, shoulder);
+            const auto ahead = firprobe::gain (render (input, rate, mode, true, ottModel, true), rate, mixed);
+            check (std::abs (ahead - after) < 0.05 && nearGain > 3 && nearGain < 5,
+                   "FIR guard tracks upper MID and precedes lookahead " + context,
+                   String (nearGain, 2) + " dB at 2 kHz, " + String (ahead, 2) + " dB with lookahead");
+            check (bitwiseEqual (render (input, rate, mode, false, legacyV1),
+                                 render (input, rate, mode, true, legacyV1)),
+                   "Legacy engine ignores FIR High Guard " + context, "bit-exact");
+
+            AudioBuffer<float> keyed (4, input.getNumSamples());
+            for (int c = 0; c < 2; ++c)
+            {
+                keyed.copyFrom (c, 0, input, c, 0, input.getNumSamples());
+                keyed.copyFrom (c + 2, 0, only, c, 0, input.getNumSamples());
+            }
+            const auto aux = render (keyed, rate, mode, true, ottModel, true, true);
+            check (aux.getNumChannels() == 4 && bitwiseEqual (aux, render (keyed, rate, mode, false, ottModel, true, true))
+                       && firprobe::gain (aux, rate, mixed) > 32,
+                   "External key replaces guarded detector " + context, "lookahead on, bit-exact");
+
+            auto stereo = input;
+            stereo.copyFrom (1, 0, only, 1, 0, only.getNumSamples());
+            OTTerProcessor independent;
+            setP (independent, pid::mode, (float) mode);
+            setP (independent, pid::stereolink, 0.0f);
+            independent.prepareToPlay (rate, block);
+            const auto unlinked = run (independent, stereo, block);
+            check (std::abs (firprobe::gain (unlinked, rate, mixed) - after) < 0.1
+                       && std::abs (firprobe::gain (unlinked, rate, isolated, 1) - quiet) < 0.1,
+                   "FIR guard respects independent stereo detectors " + context, "MID only on the left");
+
+            auto stacked = [&] (int count, bool upward)
+            {
+                OTTerProcessor stack;
+                setP (stack, pid::mode, (float) mode);
+                setP (stack, pid::instances, (float) count);
+                if (! upward) setP (stack, pid::upward, 0.0f);
+                stack.prepareToPlay (rate, block);
+                return firprobe::gain (run (stack, shoulderSignal, block), rate, shoulder);
+            };
+            const auto twice = stacked (2, true), four = stacked (4, true);
+            check (twice > nearGain && twice < 16 && four > twice && four < 37,
+                   "Every stacked stage follows its own MID input " + context,
+                   String (twice, 2) + " dB at two, " + String (four, 2) + " dB at four");
+            const auto downward = stacked (1, false);
+            check (std::abs (downward - nearGain) < 0.02,
+                   "Guarded HIGH also detects downward compression with Upward off " + context,
+                   String (downward, 2) + " dB");
+
+            OTTerProcessor live;
+            setP (live, pid::mode, (float) mode);
+            live.prepareToPlay (rate, block);
+            run (live, input, block);
+            setP (live, pid::firHighGuard, 0.0f);
+            const auto switchedOff = firprobe::gain (run (live, input, block), rate, mixed);
+            setP (live, pid::firHighGuard, 1.0f);
+            const auto switchedOn = firprobe::gain (run (live, input, block), rate, mixed);
+            check (std::abs (switchedOff - before) < 0.05 && std::abs (switchedOn - after) < 0.05,
+                   "FIR guard switches and settles during playback " + context,
+                   String (switchedOff, 2) + " / " + String (switchedOn, 2) + " dB");
+            setP (live, pid::xhigh, 5000.0f);
+            live.rebuildCrossoverNow();
+            const auto moved = firprobe::gain (run (live, input, block), rate, mixed);
+            setP (live, pid::xhigh, 2500.0f);
+            live.rebuildCrossoverNow();
+            const auto back = firprobe::gain (run (live, input, block), rate, mixed);
+            check (moved > 31.0 && std::abs (back - after) < 0.05,
+                   "FIR guard follows both live bank handoffs " + context,
+                   String (moved, 2) + " dB at 5 kHz, " + String (back, 2) + " dB back at 2.5 kHz");
+        }
+    }
+
+    OTTerProcessor p;
+    const auto enabled = [&] { return p.apvts.getRawParameterValue (pid::firHighGuard)->load() > 0.5f; };
+    const bool fresh = enabled() && p.apvts.getParameter (pid::firHighGuard)->getParameterIndex()
+                                   == p.apvts.getParameter (pid::instances)->getParameterIndex() + 1;
+    auto old = p.apvts.copyState();
+    old.setProperty ("stateVersion", 3, nullptr);
+    old.removeChild (old.getChildWithProperty ("id", pid::firHighGuard), nullptr);
+    old.appendChild (ValueTree ("COMPARE_SLOT", { { "index", 1 } }), nullptr);
+    MemoryBlock snapshot;
+    AudioProcessor::copyXmlToBinary (*old.createXml(), snapshot);
+    p.setStateInformation (snapshot.getData(), (int) snapshot.getSize());
+    const auto slot = p.apvts.copyState().getChildWithName ("COMPARE_SLOT");
+    const auto param = slot.getChildWithProperty ("id", pid::firHighGuard);
+    const bool migrated = ! enabled() && param.isValid() && (float) param.getProperty ("value", 1.0f) == 0;
+    p.getStateInformation (snapshot);
+    p.applyPreset (0);
+    const bool init = enabled();
+    p.setStateInformation (snapshot.getData(), (int) snapshot.getSize());
+    const bool retained = ! enabled();
+    setP (p, pid::firHighGuard, 1.0f);
+    p.getStateInformation (snapshot);
+    setP (p, pid::firHighGuard, 0.0f);
+    p.setStateInformation (snapshot.getData(), (int) snapshot.getSize());
+    check (fresh && migrated && init && retained && enabled(), "FIR High Guard project and A/B recall",
+           "appended parameter, new/Init on, v3 and inactive slot off, both v4 settings recalled");
 }
 
 static void instancesChecks()
@@ -3198,6 +3356,14 @@ static int heapChecks()
             check (design.allocations > 0, "offline FIR preparation exercises the Debug CRT hook", label);
             // 8193 frames span 4094 samples of HQ warmup and the 50 ms fade at 48 kHz.
             testBlock (8193, false, "live FIR bank transition");
+            if (engine == ottModel)
+            {
+                setP (p, pid::instances, (float) maxInstances);
+                setP (p, pid::firHighGuard, 0.0f);
+                testBlock (1024, false, "20-stage FIR guard fade out");
+                setP (p, pid::firHighGuard, 1.0f);
+                testBlock (1024, false, "20-stage FIR guard fade in");
+            }
         }
         setP (p, pid::mode, (float) (mode == classic ? linearHQ : classic));
         setP (p, pid::clipRate, 0.0f);
@@ -3601,6 +3767,7 @@ int main (int argc, char** argv)
     modelDetectionChecks();
     externalSidechainChecks();
     instancesChecks();
+    firHighGuardChecks();
     bandBranchesChecks();
     bandControlsChecks();
     stereoLinkChecks();

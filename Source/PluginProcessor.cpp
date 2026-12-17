@@ -172,6 +172,8 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
                                                      "OTT 1.37 Static Fit", false));
     layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid::instances, 1 }, "Instances",
                     NormalisableRange<float> (1.0f, 20.0f, 1.0f), 1.0f));
+    layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::firHighGuard, 5 },
+                                                     "FIR High Guard", true));
     return layout;
 }
 
@@ -224,6 +226,7 @@ OTTerProcessor::OTTerProcessor()
     pAdaptiveRelease = apvts.getRawParameterValue (pid::adaptiveRelease);
     pStaticFit137 = apvts.getRawParameterValue (pid::staticFit137);
     pInstances = apvts.getRawParameterValue (pid::instances);
+    pFirHighGuard = apvts.getRawParameterValue (pid::firHighGuard);
     pSubAmount = apvts.getRawParameterValue (pid::subAmount);
     pSubFrequency = apvts.getRawParameterValue (pid::subFrequency);
     pEngine = apvts.getRawParameterValue (pid::engine);
@@ -302,6 +305,8 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     firTransition.reset (sr, 0.05);
     firOldLow.setSize (2, maxBlock);
     firOldHigh.setSize (2, maxBlock);
+    firBankMix.resize ((size_t) maxBlock);
+    firGuardMix.reset (sr, 0.02);
     const dsp::ProcessSpec spec { sr, (uint32) maxBlock, 2 };
     lr1.prepare (spec);
     lr2.prepare (spec);
@@ -505,10 +510,15 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
         upMeter[b] = downMeter[b] = 0.0f;
     }
 
-    constexpr int step = 32;
-    for (int off = 0; off < n; off += step)
+    const bool guard = firGuardMix.getTargetValue() > 0.0f || firGuardMix.isSmoothing();
+    auto& currentKey = firBanks[activeFirBank].midToHighKey;
+    auto* oldKey = retiringFirBank >= 0 ? &firBanks[retiringFirBank].midToHighKey : nullptr;
+    for (int off = 0; off < n; off += modelStep)
     {
-        const int m = jmin (step, n - off);
+        const int m = jmin (modelStep, n - off);
+        float guardAmount[modelStep];
+        if (guard)
+            for (int i = 0; i < m; ++i) guardAmount[i] = firGuardMix.getNextValue();
         const float d = jmax (0.0f, modelDepth.skip (m));
         const float fit = modelFit.skip (m);
         const float up = modelUp.skip (m), down = modelDown.skip (m);
@@ -537,11 +547,6 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
             s[b].gain = om::Band::dbToGain (ms.gainDb.skip (m));
 
             s[b].coupling = msMode ? nullptr : stereoLinks + off;
-            if (dynamicsLookaheadActive)
-            {
-                s[b].lookaheadL = lookaheadDetector[b].getReadPointer (0, off);
-                s[b].lookaheadR = lookaheadDetector[b].getReadPointer (1, off);
-            }
             if (sidechainPreparedThisChunk)
             {
                 s[b].sideLeft = externalSidechain.getBand (b, 0, off);
@@ -555,10 +560,47 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
             {
                 s[b].protection = &protection[b][inst];
                 s[b].subProtect = b == 0 && subProtectActive ? &subProtect[inst] : nullptr;
-                if (inst > 0)
+                const bool ahead = inst == 0 && dynamicsLookaheadActive;
+                s[b].lookaheadL = ahead ? lookaheadDetector[b].getReadPointer (0, off) : nullptr;
+                s[b].lookaheadR = ahead ? lookaheadDetector[b].getReadPointer (1, off) : nullptr;
+                if (guard && b != 0)
                 {
-                    s[b].lookaheadL = nullptr;
-                    s[b].lookaheadR = nullptr;
+                    // MID runs before HIGH. Capture the MID input to each serial
+                    // stage, so a hot original cannot keep driving every stage.
+                    // Only the detector gets LR4-weighted power. The FIR audio
+                    // and the external sidechain remain separate.
+                    for (int c = 0; c < 2; ++c)
+                    {
+                        const auto* in = ahead ? lookaheadDetector[b].getReadPointer (c, off) : band[b][c] + off;
+                        auto* key = highKeyPower[inst][c];
+                        if (b == 1)
+                        {
+                            const int channel = inst * 2 + c;
+                            for (int i = 0; i < m; ++i)
+                            {
+                                const float top = currentKey.processSample (channel, in[i]);
+                                float power = top * top;
+                                if (oldKey != nullptr)
+                                {
+                                    const float old = oldKey->processSample (channel, in[i]);
+                                    const float mix = firBankMix[(size_t) (off + i)];
+                                    power = (1.0f - mix) * old * old + mix * power;
+                                }
+                                key[i] = guardAmount[i] * power;
+                            }
+                        }
+                        else
+                        {
+                            // The model squares the key before stereo linking.
+                            for (int i = 0; i < m; ++i)
+                                key[i] = std::sqrt (in[i] * in[i] + key[i]);
+                        }
+                    }
+                    if (b == 2)
+                    {
+                        s[b].lookaheadL = highKeyPower[inst][0];
+                        s[b].lookaheadR = highKeyPower[inst][1];
+                    }
                 }
                 float det, pk;
                 modelBands[b][inst].process (b, band[b][0] + off, band[b][1] + off, m, s[b], det, pk, &upMeter[b], &downMeter[b]);
@@ -578,6 +620,10 @@ void OTTerProcessor::getCrossoverFreqs (float& f1, float& f2) const
 void OTTerProcessor::prepareFirBank (int bank, float f1, float f2, int slope)
 {
     using namespace otter;
+    auto& key = firBanks[bank].midToHighKey;
+    key.prepare ({ sr, (uint32) maxBlock, 2 * maxInstances });
+    key.setType (dsp::LinkwitzRileyFilterType::highpass);
+    key.setCutoffFrequency (f2);
     // At fixed tap count, Kaiser beta trades transition width for
     // stopband rejection. The original beta and tap counts are unchanged.
     constexpr double beta[] { 8.0, 4.5, 11.0 };
@@ -926,6 +972,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         {
             firBanks[activeFirBank].low[mode].reset();
             firBanks[activeFirBank].high[mode].reset();
+            firBanks[activeFirBank].midToHighKey.reset();
         }
         lr1.reset(); lr2.reset(); ap2.reset();
         dryAp1.reset(); dryAp2.reset();
@@ -1059,15 +1106,13 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
             for (int i = 0; i < n; ++i)
             {
                 const float mix = i < warmup ? 0.0f : firTransition.getNextValue();
+                firBankMix[(size_t) i] = mix;
                 for (int c = 0; c < 2; ++c)
                 {
                     band[0][c][i] = oldLo[c][i] + mix * (band[0][c][i] - oldLo[c][i]);
                     band[2][c][i] = oldHi[c][i] + mix * (band[2][c][i] - oldHi[c][i]);
                 }
             }
-
-            if (! firTransition.isSmoothing())
-                finishFirTransition();
         }
 
         // MID is the exact complement, so the three bands always sum to the delayed input.
@@ -1111,6 +1156,16 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
     for (int inst = 0; inst < instances; ++inst)
         if (subProtect[inst].beginBlock (subAmount, subFrequency)) subProtectActive = true;
     const int engine = jlimit (0, 1, (int) pEngine->load());
+    const float guardTarget = mode != classic && engine == ottModel && pFirHighGuard->load() > 0.5f ? 1.0f : 0.0f;
+    if (guardTarget > 0.0f && (engine != lastEngine || (firGuardMix.getCurrentValue() == 0.0f && ! firGuardMix.isSmoothing())))
+    {
+        firBanks[activeFirBank].midToHighKey.reset();
+        if (retiringFirBank >= 0) firBanks[retiringFirBank].midToHighKey.reset();
+    }
+    if (modeChanged || engine != lastEngine)
+        firGuardMix.setCurrentAndTargetValue (guardTarget);
+    else
+        firGuardMix.setTargetValue (guardTarget);
     if (engine != lastEngine)
     {
         if (lastEngine >= 0)
@@ -1225,6 +1280,10 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
             storeMax (meters.bandOut[b], Decibels::gainToDecibels (outPk, -120.0f));
         }
     }
+
+    // The guard uses both banks until the final sample of the crossfade.
+    if (retiringFirBank >= 0 && ! firTransition.isSmoothing())
+        finishFirTransition();
 
     // --- sum, decode, mix, auto gain, output -----------------------------
     // Legacy v1 used Depth as a dry/wet crossfade; in the OTT model Depth acts inside
@@ -1433,6 +1492,24 @@ void OTTerProcessor::setStateInformation (const void* data, int sizeInBytes)
 
     auto state = ValueTree::fromXml (*xml);
     const int version = state.getProperty ("stateVersion", 1);
+    // Before v4 both FIR modes used the isolated HIGH key. Migrate the
+    // inactive comparison too, so selecting A/B cannot inherit a newer value.
+    if (version < 4)
+    {
+        const auto preserveKey = [] (ValueTree tree)
+        {
+            auto guard = tree.getChildWithProperty ("id", otter::pid::firHighGuard);
+            if (! guard.isValid())
+            {
+                guard = ValueTree ("PARAM", { { "id", otter::pid::firHighGuard } });
+                tree.appendChild (guard, nullptr);
+            }
+            guard.setProperty ("value", 0.0f, nullptr);
+        };
+        preserveKey (state);
+        for (auto child : state)
+            if (child.hasType ("COMPARE_SLOT")) preserveKey (child);
+    }
     // APVTS otherwise retains the previous value for absent parameters on reuse.
     for (auto* parameter : getParameters())
         if (auto* p = dynamic_cast<RangedAudioParameter*> (parameter))

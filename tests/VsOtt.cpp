@@ -4,6 +4,7 @@
 // Only for local measurement; nothing of OTT is shipped or linked into OTTer.
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <limits>
+#include "FirHighProbe.h"
 #include "../Source/PluginProcessor.h"
 
 using namespace juce;
@@ -278,13 +279,71 @@ static int renderAudition (AudioProcessor& reference, AudioProcessor& otter, con
     return 0;
 }
 
+// --vs-ott <installed OTT.vst3> <output dir> --fir-high
+// This local-only comparison uses the actual hosted reference at its defaults.
+static int compareFirHigh (const String& path, const File& out)
+{
+    if (out.createDirectory().failed()) return 1;
+    constexpr int block = 256;
+    constexpr firprobe::Pair pairs[] {
+        { 0, -18, -70 }, { 220, -18, -70 }, { 440, -18, -70 }, { 650, -18, -70 },
+        { 997, -18, -70 }, { 997, -30, -70 }, { 997, -10, -70 }, { 1200, -18, -70 },
+        { 1500, -18, -70 }, { 2000, -18, -70 }, { 2300, -18, -70 }, { 997, -18, -45 },
+        { 997, -18, -24 }, { 1500, -18, -45 }, { 2000, -18, -32 },
+        { 997, -18, -70, 4013 }, { 997, -18, -70, 11093 }
+    };
+    String csv ("rate,mid_hz,mid_dbfs,high_hz,high_dbfs,xfer_db,classic_db,hq_off_db,hq_on_db,lite_off_db,lite_on_db\n");
+    struct ModeSetting { int mode; bool guard; };
+    const ModeSetting settings[] { { classic, true }, { linearHQ, false }, { linearHQ, true },
+                                   { linearLite, false }, { linearLite, true } };
+    std::vector<double> errors[5];
+    for (int rate : { 44100, 48000, 96000 })
+    {
+        auto reference = load (path, rate, block);
+        if (! reference) return 1;
+        resetToDefaults (*reference);
+        for (const auto& pair : pairs)
+        {
+            const auto input = firprobe::signal (rate, pair);
+            AudioBuffer<float> referenceOutput (input);
+            process (*reference, referenceOutput, block);
+            const auto ref = firprobe::gain (referenceOutput, rate, pair);
+            if (! std::isfinite (ref)) return 1;
+            csv << rate << "," << pair.midHz << "," << pair.midDb << "," << pair.highHz << "," << pair.highDb
+                << "," << String (ref, 5);
+            int index = 0;
+            for (const auto& setting : settings)
+            {
+                OTTerProcessor p;
+                auto* mode = p.apvts.getParameter (pid::mode);
+                mode->setValueNotifyingHost (mode->convertTo0to1 ((float) setting.mode));
+                p.apvts.getParameter (pid::firHighGuard)->setValueNotifyingHost (setting.guard ? 1.0f : 0.0f);
+                p.prepareToPlay (rate, block);
+                AudioBuffer<float> output (input);
+                process (p, output, block);
+                const auto actual = firprobe::gain (output, rate, pair);
+                if (! std::isfinite (actual)) return 1;
+                csv << "," << String (actual, 5);
+                errors[index++].push_back (actual - ref);
+            }
+            csv << "\n";
+        }
+    }
+    const char* labels[] = { "Classic", "HQ off", "HQ on", "Lite off", "Lite on" };
+    for (int i = 0; i < 5; ++i)
+        std::cout << labels[i] << ": " << fmt (stats (errors[i])) << std::endl;
+    return out.getChildFile ("fir-high.csv").replaceWithText (csv) ? 0 : 1;
+}
+
 int run (const StringArray& args)
 {
+    if (args.size() == 3 && args[2] == "--fir-high")
+        return compareFirHigh (args[0], File::getCurrentWorkingDirectory().getChildFile (args[1]));
     const bool fitRequested = args.size() == 3 && args[2] == "--fit137";
     const bool audition = args.size() == 4 && args[2] == "--listen";
     if (args.size() > 2 && ! fitRequested && ! audition)
     {
-        std::cerr << "Expected optional --fit137 or --listen <48 kHz WAV> after the output directory." << std::endl;
+        std::cerr << "Expected optional --fir-high, --fit137 or --listen <48 kHz WAV> after the output directory." << std::endl;
         return 2;
     }
     const double sr = 48000.0;

@@ -9,4 +9,10 @@
 7. Delta auditions Mix times the difference between processed wet and the neutral crossover response to untrimmed input. Legacy Depth also weights the neutral reference. Pre-v3 projects use Legacy Delta, which subtracts trimmed delayed dry before output gain and clipping and disables Auto Gain.
 8. Internal and host bypass each ramp to the original delayed input, overriding Delta and all trims. Processing keeps running. The output peak measures the final signal.
 
+### FIR High Guard
+
+In Linear Phase HQ and Lite, the optional OTT Model guard adds the power of an LR4 high-pass filtered copy of MID to the internal HIGH detector. The filter uses the active upper split frequency. This operation precedes stereo linking and the external sidechain blend. A fully selected external key replaces the internal power as before. The first stage sees the pre-lookahead taps. Subsequent serial stages use the MID and HIGH entering that stage. Each has independent filter history for both channels.
+
+Both compression branches, HIGH detector metering and detector-driven protections see this combined level. No IIR samples enter the audio sum. The linear-phase crossover, aligned dry signal and latency stay unchanged. New instances enable the guard. State versions 1–3, including saved comparison slots, migrate with it off. [Results and limits](measurements/fir-high-guard.md).
+
 The [callback review](REALTIME.md) explains FIR replacement and the timing limits of live mode changes. Select latency-changing modes while stopped.

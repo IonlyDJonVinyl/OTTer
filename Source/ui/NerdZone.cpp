@@ -106,13 +106,16 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     clipRate.setBounds (14, 388, 288, 32);
     clipRateAttachment = std::make_unique<AudioProcessorValueTreeState::ComboBoxAttachment> (s, pid::clipRate, clipRate);
     addChildComponent (clipRate);
-    addToggle (6, 342, pid::dynamicsLookahead, "DYNAMICS LOOKAHEAD  /  3 MS",
+    addToggle (6, 350, pid::dynamicsLookahead, "DYNAMICS LOOKAHEAD  /  3 MS",
                "Delay the processed audio so band dynamics can anticipate peaks. Change while stopped.");
-    addToggle (6, 304, pid::externalSidechain, "EXTERNAL SIDECHAIN",
+    addToggle (6, 315, pid::externalSidechain, "EXTERNAL SIDECHAIN",
                "Route a mono or stereo key track to the plug-in sidechain input. OTT Model only.");
-    addValue (6, 250, pid::adaptiveRelease, "Adaptive Release", fmtPct,
+    addToggle (6, 280, pid::firHighGuard, "FIR HIGH GUARD",
+               "In Linear Phase HQ and Lite, let upper mids inform the HIGH detector to avoid excessive lift. "
+               "OTT Model only. Turn off for the pre-1.1.2 sound.");
+    addValue (6, 245, pid::adaptiveRelease, "Adaptive Release", fmtPct,
               "OTT Model only. Let isolated hits recover faster and sustained input recover more slowly.");
-    addToggle (6, 212, pid::staticFit137, "OTT 1.37 STATIC FIT",
+    addToggle (6, 210, pid::staticFit137, "OTT 1.37 STATIC FIT",
                "OTT Model only. Adjust static compression curves toward measured Xfer OTT 1.37. The Time law stays the same.");
     for (int b = 0; b < numBands; ++b)
     {

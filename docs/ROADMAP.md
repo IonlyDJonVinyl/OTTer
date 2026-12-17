@@ -11,6 +11,10 @@ Status words:
 | measured | numbers come from a test run |
 | auditioned | a human listened to it |
 
+## Maintenance after 1.1.1
+
+- [x] **1.1.2 · FIR High Guard.** Correct excessive HIGH gain in Linear Phase HQ and Lite. Tested state migration, serial processing, live cutoff changes, sidechain and lookahead. [Measured against the installed Xfer OTT 1.37](measurements/fir-high-guard.md) at 44.1, 48 and 96 kHz. Listening acceptance on the reported source remains open.
+
 ## Baseline (v1.0, before the DSP overhaul)
 - [x] **3-band split, three crossover modes.** Linear Phase HQ (4095 taps @48k), Linear Phase Lite (1023 taps) and Classic (LR4 with allpass alignment). *Tested:* the linear modes null at −156 dB and report latency 2047/511; Classic reports 0 ms latency.
 - [x] **Up/down band compressor.** Per-band thresholds, amounts, attack, release, gain and solo.

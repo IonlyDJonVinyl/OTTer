@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.2 (2026-12-17)
+- Fixed excessive treble lift in Linear Phase HQ and Lite when a quiet high band sits above strong upper mids. **Nerd Zone → Detection → FIR High Guard** is on by default for new OTT Model instances and factory presets. The detector follows each serial stage without changing the FIR audio filters or latency.
+- Projects saved through 1.1.1 and their A/B slots reopen with the guard off. Switch it on to try the correction. Classic and Legacy retain their original behavior. All previous parameter IDs and indices are preserved.
+- Added a [51-case comparison with Xfer OTT 1.37](measurements/fir-high-guard.md) and regression tests for automation, sidechain, lookahead and project recall.
+
 ## 1.1.1 (2026-12-17)
 - Enlarged and centred the Instances knob in the Nerd Zone page.
 
