@@ -288,7 +288,10 @@ void NerdZone::resized()
     const int kw = 98;
     xLow->setBounds (w / 2 - kw - 8, knobsY, kw, knobsH);
     xHigh->setBounds (w / 2 + 8, knobsY, kw, knobsH);
-    instancesKnob->setBounds (w / 2 - 70, knobsY, 140, knobsH);
+    // Instances: one large knob centred in the page area below the selector
+    const int instW = 220, instH = 238;
+    const int areaTop = stripY + stripH + 6, areaBottom = getHeight() - margin;
+    instancesKnob->setBounds ((w - instW) / 2, (areaTop + areaBottom - instH) / 2, instW, instH);
 
     // matrix rows line up with the band meters (HIGH on top)
     const int colW = (w - matrixLeft - 14) / 4;
