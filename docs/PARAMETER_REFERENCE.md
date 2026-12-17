@@ -23,6 +23,7 @@ The groupings below describe the controls in the default project. Host automatio
 | Crossover High | `xhigh` | 300–16000 Hz, 2500 Hz | Requested upper edge, capped by the active sample rate. |
 | FIR Transition | `firSlope` | Original, Narrow or Wide, Original | Changes the window and transition width of HQ and Lite at the same tap count and delay. |
 | Clean Split | `cleanSplit` | Off/On, Off | Uses the complementary first-order split within Classic. FIR modes keep their selected profile. |
+| Instances | `instances` | 1–20, 1 | Repeats the active band dynamics in series with itself. Nerd Zone Instances page. |
 
 ## Routing and output
 

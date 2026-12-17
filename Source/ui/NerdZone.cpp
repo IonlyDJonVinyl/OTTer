@@ -21,8 +21,13 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
                                            "Crossover between LOW and MID.", LabeledKnob::Size::big);
     xHigh = std::make_unique<LabeledKnob> (s, pid::xhigh, "High X-Over", fmtHz,
                                            "Crossover between MID and HIGH.", LabeledKnob::Size::big);
+    instancesKnob = std::make_unique<LabeledKnob> (s, pid::instances, "Instances",
+                                                   [] (double v) { return String ("x ") + String (roundToInt (v)); },
+                                                   "Stack this OTTer in series with itself. 1 is a single instance, 20 chains twenty copies.",
+                                                   LabeledKnob::Size::big);
     addAndMakeVisible (*xLow);
     addAndMakeVisible (*xHigh);
+    addAndMakeVisible (*instancesKnob);
 
     const char* ids[4]  = { pid::upAmt, pid::downAmt, pid::attack, pid::release };
     const char* tips[4] = { "Upward depth for this band (times the big UPWARD knob).",
@@ -44,6 +49,7 @@ NerdZone::NerdZone (OTTerProcessor& p) : proc (p)
     page.addItem ("Band controls", 5);
     page.addItem ("Detection", 6);
     page.addItem ("Advanced dynamics", 7);
+    page.addItem ("Instances", 13);
     page.addSectionHeading ("Protection and routing");
     page.addItem ("Protection", 2);
     page.addItem ("Routing & gain", 3);
@@ -239,6 +245,7 @@ void NerdZone::showPage()
     limitMode.setVisible (selected == 11);
     xLow->setVisible (selected == 1);
     xHigh->setVisible (selected == 1);
+    instancesKnob->setVisible (selected == 13);
     for (auto& row : matrix)
         for (auto& knob : row) knob->setVisible (selected == 1);
     for (auto* child : controls)
@@ -281,6 +288,7 @@ void NerdZone::resized()
     const int kw = 98;
     xLow->setBounds (w / 2 - kw - 8, knobsY, kw, knobsH);
     xHigh->setBounds (w / 2 + 8, knobsY, kw, knobsH);
+    instancesKnob->setBounds (w / 2 - 70, knobsY, 140, knobsH);
 
     // matrix rows line up with the band meters (HIGH on top)
     const int colW = (w - matrixLeft - 14) / 4;

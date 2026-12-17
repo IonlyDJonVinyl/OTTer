@@ -1638,6 +1638,66 @@ static void externalSidechainChecks()
     }
 }
 
+static void instancesChecks()
+{
+    constexpr double rate = 48000.0;
+    {
+        OTTerProcessor p;
+        auto* prm = p.apvts.getParameter (pid::instances);
+        const float initial = p.apvts.getRawParameterValue (pid::instances)->load();
+        setP (p, pid::instances, 8.0f);
+        MemoryBlock saved;
+        p.getStateInformation (saved);
+        OTTerProcessor q;
+        q.setStateInformation (saved.getData(), (int) saved.getSize());
+        const float recalled = q.apvts.getRawParameterValue (pid::instances)->load();
+        q.applyPreset (0);
+        const float afterPreset = q.apvts.getRawParameterValue (pid::instances)->load();
+        check (prm != nullptr && std::abs (initial - 1.0f) < 0.001f && std::abs (recalled - 8.0f) < 0.001f
+                   && std::abs (afterPreset - 1.0f) < 0.001f,
+               "instances defaults to one, saves and resets with Init",
+               String (initial) + " / " + String (recalled) + " / " + String (afterPreset));
+    }
+
+    for (int engine : { (int) ottModel, (int) legacyV1 })
+    {
+        const auto measure = [engine, rate] (int instances, float amplitude)
+        {
+            OTTerProcessor p;
+            setP (p, pid::mode, (float) classic);
+            setP (p, pid::engine, (float) engine);
+            setP (p, pid::instances, (float) instances);
+            p.prepareToPlay (rate, 256);
+            const auto out = run (p, sine (24000, rate, 470.0, amplitude), 256);
+            return rmsDb (out, 12000, 12000);
+        };
+        const float quiet1 = measure (1, 0.001f);
+        const float quiet4 = measure (4, 0.001f);
+        const float quiet8 = measure (8, 0.001f);
+        const float loud1 = measure (1, 0.5f);
+        const float loud4 = measure (4, 0.5f);
+        const float spread1 = std::abs (quiet1 - loud1), spread4 = std::abs (quiet4 - loud4);
+        check (quiet4 > quiet1 + 4.0f && std::abs (quiet8 - quiet4) < 0.5f && std::isfinite (quiet8)
+                   && std::isfinite (loud4) && loud4 < 3.0f && spread4 < spread1 - 2.0f,
+               "serial instances compound gain on quiet input and reduce level spread",
+               String ("engine ") + String (engine) + ": quiet " + String (quiet1, 1) + " -> " + String (quiet4, 1)
+                   + " -> " + String (quiet8, 1) + " dB, loud " + String (loud1, 1) + " -> " + String (loud4, 1)
+                   + " dB, spread " + String (spread1, 1) + " -> " + String (spread4, 1) + " dB");
+    }
+
+    {
+        OTTerProcessor p;
+        std::unique_ptr<AudioProcessorEditor> ed (p.createEditor());
+        auto* page = dynamic_cast<ComboBox*> (findControl (*ed, "advancedPage"));
+        bool found = false;
+        if (page != nullptr)
+            for (int i = 1; i <= page->getNumItems(); ++i)
+                found = found || page->getItemText (i) == "Instances";
+        check (found, "Nerd Zone page list includes Instances",
+               page != nullptr ? String (page->getNumItems()) + " entries" : String ("page selector missing"));
+    }
+}
+
 static void peakReadoutChecks()
 {
     OTTerProcessor p;
@@ -3540,6 +3600,7 @@ int main (int argc, char** argv)
     subProtectChecks();
     modelDetectionChecks();
     externalSidechainChecks();
+    instancesChecks();
     bandBranchesChecks();
     bandControlsChecks();
     stereoLinkChecks();

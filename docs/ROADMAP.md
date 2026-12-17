@@ -93,6 +93,7 @@ These are findings from reading `Source/dsp/Dsp.h` and `Source/PluginProcessor.c
 - [x] **Adaptive Noise Guard.** A bounded per-band floor estimate tracks sustained quiet input. The manual floor stays as its anchor.
 - [x] **Clip and saturation curves.** Soft, Hard and Saturation use the same Clip switch and oversampling settings.
 - [x] **Grouped Nerd Zone pages.** Dynamics, protection and routing, and audition and diagnostics group the advanced controls.
+- [x] **Instances.** The Nerd Zone Instances page stacks the band dynamics in series, 1 to 20 copies, for both engines. Tested serial upward gain on quiet input, stability on loud input, state save/recall, Init reset and the page entry.
 Measured FIR widths, stop probes and live bank replacement are in [FIR transitions](measurements/fir-transitions.txt).
 - [x] **Engineering handoff and Windows verification.** [DSP architecture](DSP_ARCHITECTURE.md), [parameter reference](PARAMETER_REFERENCE.md), [DSP validation](DSP_VALIDATION.md) and [known limitations](KNOWN_LIMITATIONS.md) are current. The shipping VST3 passed additional offline-render, Mix automation and host-bypass checks in the JUCE host.
 - [ ] **Phase 20 host acceptance.** Verify playback, sidechain routing, automation, save/reopen, offline export and editor behavior in FL Studio and record any other DAWs actually tested.

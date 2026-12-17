@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.1.0 (2026-12-17)
+- Added **Instances** in the Nerd Zone: one 1-20 knob that repeats the active band dynamics in series, so the signal passes through up to twenty copies of the current OTTer dynamics, gain law and protection state. Both engines, mono/stereo and Mid/Side are supported. Saved states recall it and Init resets it to one.
+
 ## 1.0.1 (2026-12-17)
 - The plugin is now listed under the PEPPY vendor name instead of Otter Collective.
 

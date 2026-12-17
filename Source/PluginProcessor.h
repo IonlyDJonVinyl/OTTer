@@ -68,6 +68,7 @@ namespace pid
     inline constexpr const char* cleanSplit = "cleanSplit";
     inline constexpr const char* dynamicsLookahead = "dynamicsLookahead";
     inline constexpr const char* staticFit137 = "staticFit137";
+    inline constexpr const char* instances = "instances";
     // per band suffixes
     inline constexpr const char* thrDown = "thrdown";
     inline constexpr const char* thrUp   = "thrup";
@@ -80,6 +81,7 @@ namespace pid
 }
 
 inline constexpr int numBands = 3;
+inline constexpr int maxInstances = 20;
 inline const char* const bandKeys[numBands]  = { "low", "mid", "high" };
 inline const char* const bandNames[numBands] = { "LOW", "MID", "HIGH" };
 
@@ -266,7 +268,8 @@ private:
     std::atomic<float>* pStaticFit137;
     std::atomic<float>* pSubAmount;
     std::atomic<float>* pSubFrequency;
-    otter::SubProtect subProtect;
+    std::atomic<float>* pInstances;
+    otter::SubProtect subProtect[otter::maxInstances];
     bool subProtectActive = false;
     std::atomic<float>* pEngine;
     std::atomic<float>* pExternalSidechain;
@@ -301,17 +304,18 @@ private:
     std::vector<float> cleanBlendForDry;
 
     otter::SimpleDelay dryDelay, wetDelay, rawDelay;
-    otter::Protection protection[otter::numBands];
+    otter::Protection protection[otter::numBands][otter::maxInstances];
     void updateProtection (bool snap);
-    otter::BandComp comps[otter::numBands];
+    otter::BandComp comps[otter::numBands][otter::maxInstances];
 
     // OTT model engine, with its parameters smoothed (applied in 32-sample steps)
-    otter::ottmodel::Band modelBands[otter::numBands];
+    otter::ottmodel::Band modelBands[otter::numBands][otter::maxInstances];
     struct ModelSmooth { juce::SmoothedValue<float> tu, td, up, down, gainDb; } modelSm[otter::numBands];
     juce::SmoothedValue<float> modelDepth, modelUp, modelDown, modelFit;
     struct BandControlSmooth { juce::SmoothedValue<float> depth, dynamic, up, down, audible; } bandControl[otter::numBands];
     int lastEngine = -1;
-    void processModelBands (float* band[otter::numBands][2], int n, bool msMode, const float* stereoLinks, float* detDb, float* outPk, float* up, float* down);
+    void processModelBands (float* band[otter::numBands][2], int n, bool msMode, const float* stereoLinks,
+                            float detDb[otter::numBands][otter::maxInstances], float* outPk, float* up, float* down);
     void snapModelSmoothers();
 
     juce::AudioBuffer<float> rawBuf, dryBuf, wetBuf, bandBuf[otter::numBands];

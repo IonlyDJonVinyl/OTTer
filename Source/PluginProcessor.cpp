@@ -170,6 +170,8 @@ AudioProcessorValueTreeState::ParameterLayout OTTerProcessor::createLayout()
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::adaptiveGuard, 3 }, "Adaptive Noise Guard", false));
     layout.add (std::make_unique<AudioParameterBool> (ParameterID { pid::staticFit137, 3 },
                                                      "OTT 1.37 Static Fit", false));
+    layout.add (std::make_unique<AudioParameterFloat> (ParameterID { pid::instances, 1 }, "Instances",
+                    NormalisableRange<float> (1.0f, 20.0f, 1.0f), 1.0f));
     return layout;
 }
 
@@ -221,6 +223,7 @@ OTTerProcessor::OTTerProcessor()
     pOutputLimitCeiling = apvts.getRawParameterValue (pid::outputLimitCeiling);
     pAdaptiveRelease = apvts.getRawParameterValue (pid::adaptiveRelease);
     pStaticFit137 = apvts.getRawParameterValue (pid::staticFit137);
+    pInstances = apvts.getRawParameterValue (pid::instances);
     pSubAmount = apvts.getRawParameterValue (pid::subAmount);
     pSubFrequency = apvts.getRawParameterValue (pid::subFrequency);
     pEngine = apvts.getRawParameterValue (pid::engine);
@@ -362,15 +365,19 @@ void OTTerProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     dryBuf.setSize (2, maxBlock);
     wetBuf.setSize (2, maxBlock);
     for (auto& b : bandBuf) b.setSize (2, maxBlock);
-    for (auto& v : protection) v.prepare (sr);
+    for (auto& row : protection)
+        for (auto& v : row) v.prepare (sr);
     updateProtection (true);
-    subProtect.prepare (sr, pSubAmount->load() * 0.01f, pSubFrequency->load());
-    for (auto& c : comps) c.reset();
-    for (auto& c : modelBands)
-    {
-        c.prepareDetection (sr);
-        c.reset();
-    }
+    for (auto& v : subProtect)
+        v.prepare (sr, pSubAmount->load() * 0.01f, pSubFrequency->load());
+    for (auto& row : comps)
+        for (auto& c : row) c.reset();
+    for (auto& row : modelBands)
+        for (auto& c : row)
+        {
+            c.prepareDetection (sr);
+            c.reset();
+        }
     for (auto& m : modelSm)
         for (auto* v : { &m.tu, &m.td, &m.up, &m.down, &m.gainDb })
             v->reset (sr, 0.02);
@@ -417,17 +424,26 @@ void OTTerProcessor::updateProtection (bool snap)
         if (snap) ramp.setCurrentAndTargetValue (value);
         else ramp.setTargetValue (value);
     };
-    for (auto& v : protection)
-    {
-        set (v.punch, pPunch->load() * 0.01f);
-        v.threshold = std::pow (10.0f, pOnset->load() * 0.1f);
-        v.release = otter::ottmodel::coef (0.001 * pRecovery->load(), sr);
-        set (v.adaptiveGuard, pGuard->load() > 0.5f ? pAdaptiveGuard->load() : 0.0f);
-        set (v.guard, pGuard->load());
-        set (v.floorDb, pNoiseFloor->load());
-        set (v.rangeDb, pNoiseRange->load());
-        set (v.capDb, pLimitUp->load() > 0.5f ? pMaxUp->load() : 60.0f);
-    }
+    const float punch = pPunch->load() * 0.01f;
+    const float onsetThreshold = std::pow (10.0f, pOnset->load() * 0.1f);
+    const float recovery = otter::ottmodel::coef (0.001 * pRecovery->load(), sr);
+    const float adaptiveGuard = pGuard->load() > 0.5f ? pAdaptiveGuard->load() : 0.0f;
+    const float guard = pGuard->load();
+    const float floorDb = pNoiseFloor->load();
+    const float rangeDb = pNoiseRange->load();
+    const float capDb = pLimitUp->load() > 0.5f ? pMaxUp->load() : 60.0f;
+    for (auto& row : protection)
+        for (auto& v : row)
+        {
+            set (v.punch, punch);
+            v.threshold = onsetThreshold;
+            v.release = recovery;
+            set (v.adaptiveGuard, adaptiveGuard);
+            set (v.guard, guard);
+            set (v.floorDb, floorDb);
+            set (v.rangeDb, rangeDb);
+            set (v.capDb, capDb);
+        }
 }
 
 void OTTerProcessor::snapModelSmoothers()
@@ -452,7 +468,7 @@ void OTTerProcessor::snapModelSmoothers()
 // The OTT model's band processing. Parameters are smoothed and applied in steps of
 // 32 samples (0.7 ms at 48 kHz); the envelope and gain run per sample.
 void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, bool msMode, const float* stereoLinks,
-                                        float* detDb, float* outPk, float* upMeter, float* downMeter)
+                                        float detDb[otter::numBands][otter::maxInstances], float* outPk, float* upMeter, float* downMeter)
 {
     using namespace otter;
     namespace om = otter::ottmodel;
@@ -461,6 +477,7 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
     modelFit.setTargetValue (pStaticFit137->load());
     modelUp.setTargetValue (pUp->load() * 0.01f);
     modelDown.setTargetValue (pDown->load() * 0.01f);
+    const int instances = jlimit (1, maxInstances, (int) std::lround (pInstances->load()));
 
     const float tp = timePercent (pTime->load());
     const float adaptiveAmount = pAdaptiveRelease->load() * 0.01f;
@@ -477,14 +494,13 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
 
         const double att = jmax (1.0e-5, p.attack->load() * 0.001);
         const double rel = jmax (1.0e-4, p.release->load() * 0.001 * om::releaseFactor (b, tp));
-        s[b].protection = &protection[b];
-        s[b].subProtect = b == 0 && subProtectActive ? &subProtect : nullptr;
         s[b].ca = om::coef (att, sr);
         s[b].cr = om::coef (rel, sr);
         s[b].detectorMode = static_cast<om::ModelDetection::Mode> ((int) p.detector->load());
         s[b].adaptiveAmount = adaptiveAmount;
         s[b].linked = ! msMode;
-        detDb[b] = -200.0f;
+        for (int inst = 0; inst < maxInstances; ++inst)
+            detDb[b][inst] = -200.0f;
         outPk[b] = 0.0f;
         upMeter[b] = downMeter[b] = 0.0f;
     }
@@ -520,7 +536,6 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
             s[b].makeupDb = om::makeupShape (b, bandD) * om::bands[b].mk;
             s[b].gain = om::Band::dbToGain (ms.gainDb.skip (m));
 
-            float det, pk;
             s[b].coupling = msMode ? nullptr : stereoLinks + off;
             if (dynamicsLookaheadActive)
             {
@@ -533,9 +548,23 @@ void OTTerProcessor::processModelBands (float* band[otter::numBands][2], int n, 
                 s[b].sideRight = externalSidechain.getBand (b, 1, off);
                 s[b].sideBlend = externalSidechain.getBlend (off);
             }
-            modelBands[b].process (b, band[b][0] + off, band[b][1] + off, m, s[b], det, pk, &upMeter[b], &downMeter[b]);
-            detDb[b] = jmax (detDb[b], det);
-            outPk[b] = jmax (outPk[b], pk);
+
+            // Serial instances: every stage owns its envelope, protection and
+            // sub-protect state and processes the previous stage's band output.
+            for (int inst = 0; inst < instances; ++inst)
+            {
+                s[b].protection = &protection[b][inst];
+                s[b].subProtect = b == 0 && subProtectActive ? &subProtect[inst] : nullptr;
+                if (inst > 0)
+                {
+                    s[b].lookaheadL = nullptr;
+                    s[b].lookaheadR = nullptr;
+                }
+                float det, pk;
+                modelBands[b][inst].process (b, band[b][0] + off, band[b][1] + off, m, s[b], det, pk, &upMeter[b], &downMeter[b]);
+                detDb[b][inst] = jmax (detDb[b][inst], det);
+                outPk[b] = jmax (outPk[b], pk);
+            }
         }
     }
 }
@@ -891,7 +920,7 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
 
     if (modeChanged)
     {
-        subProtect.reset();
+        for (auto& v : subProtect) v.reset();
         lastMode = mode;
         if (mode != classic)
         {
@@ -1076,15 +1105,21 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
 
     // --- band compression --------------------------------------------------
     updateProtection (false);
-    subProtectActive = subProtect.beginBlock (pSubAmount->load() * 0.01f, pSubFrequency->load());
+    const int instances = jlimit (1, maxInstances, (int) std::lround (pInstances->load()));
+    const float subAmount = pSubAmount->load() * 0.01f, subFrequency = pSubFrequency->load();
+    subProtectActive = false;
+    for (int inst = 0; inst < instances; ++inst)
+        if (subProtect[inst].beginBlock (subAmount, subFrequency)) subProtectActive = true;
     const int engine = jlimit (0, 1, (int) pEngine->load());
     if (engine != lastEngine)
     {
         if (lastEngine >= 0)
             externalSidechain.clearSelection();
         lastEngine = engine;
-        for (auto& c : comps) c.reset();
-        for (auto& c : modelBands) c.reset();
+        for (auto& row : comps)
+            for (auto& c : row) c.reset();
+        for (auto& row : modelBands)
+            for (auto& c : row) c.reset();
         snapModelSmoothers();
         depthSm.setCurrentAndTargetValue (pDepth->load() * 0.01f);
     }
@@ -1109,14 +1144,17 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         sidechainPreparedThisChunk = externalSidechain.process (sideLeft, sideRight, n,
                                                                pExternalSidechain->load() > 0.5f,
                                                                msMode, keyLow, keyHigh);
-        float det[numBands], pk[numBands], up[numBands], down[numBands];
+        float det[numBands][maxInstances], pk[numBands], up[numBands], down[numBands];
         processModelBands (band, n, msMode, stereoLinks, det, pk, up, down);
         for (int b = 0; b < numBands; ++b)
         {
             storeMax (meters.bandUp[b], up[b]);
             storeMax (meters.bandDown[b], down[b]);
-            protection[b].observeFloor (det[b], n);
-            storeMax (meters.bandDet[b], det[b]);
+            for (int inst = 0; inst < instances; ++inst)
+            {
+                protection[b][inst].observeFloor (det[b][inst], n);
+                storeMax (meters.bandDet[b], det[b][inst]);
+            }
             storeMax (meters.bandOut[b], Decibels::gainToDecibels (pk[b], -120.0f));
         }
     }
@@ -1129,8 +1167,6 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
         {
             auto& bp = bandP[b];
             BandComp::Settings s;
-            s.protection = &protection[b];
-            s.subProtect = b == 0 && subProtectActive ? &subProtect : nullptr;
             s.thrDown = bp.thrDown->load();
             s.thrUp   = jmin (bp.thrUp->load(), s.thrDown);
             s.down    = bp.downAmt->load() * 0.01f * globalDown;
@@ -1142,7 +1178,9 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
             s.gain    = Decibels::decibelsToGain (bp.gain->load());
             s.linked  = ! msMode;
 
-            float det = -120.0f, outPk = 0.0f, up = 0.0f, down = 0.0f;
+            float outPk = 0.0f, up = 0.0f, down = 0.0f;
+            float detPeak[maxInstances];
+            for (int inst = 0; inst < maxInstances; ++inst) detPeak[inst] = -120.0f;
             const float baseUp = s.up, baseDown = s.down;
             for (int off = 0; off < n; off += 32)
             {
@@ -1157,16 +1195,33 @@ void OTTerProcessor::processChunk (AudioBuffer<float>& buffer, int start, int n,
                 auto& control = bandControl[b];
                 const float amount = control.depth.skip (count);
                 s.dynamic = control.dynamic.skip (count);
-                s.up = baseUp * amount * control.up.skip (count);
-                s.down = baseDown * amount * control.down.skip (count);
-                float d, pk;
-                comps[b].process (band[b][0] + off, band[b][1] + off, count, s, d, pk, &up, &down);
-                det = jmax (det, d); outPk = jmax (outPk, pk);
+                const float stepUp = baseUp * amount * control.up.skip (count);
+                const float stepDown = baseDown * amount * control.down.skip (count);
+                for (int inst = 0; inst < instances; ++inst)
+                {
+                    BandComp::Settings si = s;
+                    si.up = stepUp;
+                    si.down = stepDown;
+                    si.protection = &protection[b][inst];
+                    si.subProtect = b == 0 && subProtectActive ? &subProtect[inst] : nullptr;
+                    if (inst > 0)
+                    {
+                        si.lookaheadL = nullptr;
+                        si.lookaheadR = nullptr;
+                    }
+                    float d, pk;
+                    comps[b][inst].process (band[b][0] + off, band[b][1] + off, count, si, d, pk, &up, &down);
+                    detPeak[inst] = jmax (detPeak[inst], d);
+                    outPk = jmax (outPk, pk);
+                }
             }
             storeMax (meters.bandUp[b], up);
             storeMax (meters.bandDown[b], down);
-            protection[b].observeFloor (det, n);
-            storeMax (meters.bandDet[b], det);
+            for (int inst = 0; inst < instances; ++inst)
+            {
+                protection[b][inst].observeFloor (detPeak[inst], n);
+                storeMax (meters.bandDet[b], detPeak[inst]);
+            }
             storeMax (meters.bandOut[b], Decibels::gainToDecibels (outPk, -120.0f));
         }
     }
