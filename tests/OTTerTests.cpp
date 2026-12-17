@@ -2432,12 +2432,15 @@ static void auditionChecks()
             MessageManager::getInstance()->runDispatchLoopUntil (10);
         }
         const bool settled = ! p.auditionChangePending();
-        const bool selected = p.currentComparison() == 0 && p.apvts.getRawParameterValue (pid::outGain)->load() == -6;
+        // The parameter snaps to its 0.1 dB interval. Fused multiply-add on
+        // arm64 can leave that snap one float ulp away from the exact value.
+        const float restoredGain = p.apvts.getRawParameterValue (pid::outGain)->load();
+        const bool selected = p.currentComparison() == 0 && std::abs (restoredGain + 6.0f) < 0.01f;
         check (idleReady && drySeen && settled && maxStep < 0.024f && selected,
                "A/B playback uses a continuous ramp through aligned dry",
-               String (maxStep, 6) + " maximum adjacent sample step, ready " + String ((int) idleReady)
-                   + ", dry " + String ((int) drySeen) + ", settled " + String ((int) settled)
-                   + ", selected " + String ((int) selected));
+               String (maxStep, 6) + " maximum adjacent sample step, gain " + String (restoredGain, 4)
+                   + " dB, ready " + String ((int) idleReady) + ", dry " + String ((int) drySeen)
+                   + ", settled " + String ((int) settled) + ", selected " + String ((int) selected));
     }
 
     {
