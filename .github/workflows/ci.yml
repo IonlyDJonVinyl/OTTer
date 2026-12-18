@@ -24,7 +24,7 @@ jobs:
           $exe = Get-ChildItem -Recurse build -Filter OTTerTests.exe | Select-Object -First 1
           & $exe.FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $exe.FullName --validate-vst (Resolve-Path build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3).Path
+          & $exe.FullName --validate-vst (Resolve-Path "build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3").Path
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package
@@ -67,19 +67,19 @@ jobs:
 
       - name: Ad-hoc sign
         run: |
-          lipo -info build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3/Contents/MacOS/PEPPY OTTer
-          lipo -info build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.app/Contents/MacOS/PEPPY OTTer
-          codesign --force --deep --sign - build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3
-          codesign --force --deep --sign - build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.app
-          codesign --verify --deep --strict build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3
-          codesign --verify --deep --strict build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.app
+          lipo -info "build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3/Contents/MacOS/PEPPY OTTer"
+          lipo -info "build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.app/Contents/MacOS/PEPPY OTTer"
+          codesign --force --deep --sign - "build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3"
+          codesign --force --deep --sign - "build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.app"
+          codesign --verify --deep --strict "build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3"
+          codesign --verify --deep --strict "build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.app"
 
       - name: Package
         run: |
           version=$(sed -n 's/^project(OTTer VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
           mkdir -p package/OTTer
-          cp -R build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3 package/OTTer/PEPPY OTTer.vst3
-          cp -R build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.app package/OTTer/PEPPY OTTer.app
+          cp -R "build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3" "package/OTTer/PEPPY OTTer.vst3"
+          cp -R "build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.app" "package/OTTer/PEPPY OTTer.app"
           ditto -c -k --sequesterRsrc --keepParent package/OTTer "OTTer-v$version-macOS-Universal.zip"
           shasum -a 256 "OTTer-v$version-macOS-Universal.zip"
 
