@@ -1,4 +1,4 @@
-#include "PluginEditor.h"
+﻿#include "PluginEditor.h"
 #include "ui/Layout.h"
 
 using namespace juce;
@@ -258,7 +258,7 @@ OTTerEditor::OTTerEditor (OTTerProcessor& p)
     addAndMakeVisible (view);
     view.onNerdToggled = [this] { applyScale (scale); }; // same scale, new width
     setResizable (true, true);
-    applyScale ((float) proc.apvts.state.getProperty ("uiScale", 1.0f));
+    applyScale ((float) proc.apvts.state.getProperty ("uiScale", defaultScale));
 }
 
 void OTTerEditor::applyScale (float s)

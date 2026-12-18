@@ -1,4 +1,4 @@
-# OTTer 🦦
+﻿# OTTer ðŸ¦¦
 
 *Over The Top, and then some.* A 3-band upward/downward compressor in the OTT
 spirit, with the stuff OTT never gave you.
@@ -33,4 +33,4 @@ build.bat              :: everything (VST3, Standalone, tests)
 build\OTTerTests_artefacts\Release\OTTerTests.exe   :: DSP checks
 build\OTTerTests_artefacts\Release\OTTerTests.exe --shot docs\screenshot.png [--nerd]   :: UI screenshot
 ```
-The VST3 ends up in `build\OTTer_artefacts\Release\VST3\OTTer.vst3`.
+The VST3 ends up in `build\OTTer_artefacts\Release\VST3\PEPPY OTTer.vst3`.

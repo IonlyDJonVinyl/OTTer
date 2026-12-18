@@ -1,7 +1,11 @@
-# Changelog
+﻿# Changelog
 
-## 1.1.2 (2026-12-17)
-- Fixed excessive treble lift in Linear Phase HQ and Lite when a quiet high band sits above strong upper mids. **Nerd Zone → Detection → FIR High Guard** is on by default for new OTT Model instances and factory presets. The detector follows each serial stage without changing the FIR audio filters or latency.
+## 1.1.3 (2026-12-18)
+- Renamed the plug-in to **PEPPY OTTer** under the PEPPY vendor name so it groups with the other PEPPY plug-ins in DAW plug-in lists. The plug-in ID and all parameter IDs are unchanged.
+- New instances open at 76% of the design size (505 x 470) instead of 664 x 618. A window scale stored in a project is kept when it is loaded.
+
+## 1.1.2 (2026-12-17) (2026-12-17)
+- Fixed excessive treble lift in Linear Phase HQ and Lite when a quiet high band sits above strong upper mids. **Nerd Zone â†’ Detection â†’ FIR High Guard** is on by default for new OTT Model instances and factory presets. The detector follows each serial stage without changing the FIR audio filters or latency.
 - Projects saved through 1.1.1 and their A/B slots reopen with the guard off. Switch it on to try the correction. Classic and Legacy retain their original behavior. All previous parameter IDs and indices are preserved.
 - Added a [51-case comparison with Xfer OTT 1.37](measurements/fir-high-guard.md) and regression tests for automation, sidechain, lookahead and project recall.
 

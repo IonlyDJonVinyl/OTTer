@@ -1,4 +1,4 @@
-name: CI
+﻿name: CI
 
 on:
   push:
@@ -24,7 +24,7 @@ jobs:
           $exe = Get-ChildItem -Recurse build -Filter OTTerTests.exe | Select-Object -First 1
           & $exe.FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $exe.FullName --validate-vst (Resolve-Path build/OTTer_artefacts/Release/VST3/OTTer.vst3).Path
+          & $exe.FullName --validate-vst (Resolve-Path build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3).Path
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package
@@ -32,15 +32,15 @@ jobs:
         run: |
           $version = ([regex]::Match((Get-Content CMakeLists.txt -Raw), 'project\(OTTer VERSION ([0-9.]+)')).Groups[1].Value
           New-Item -ItemType Directory -Force -Path package/OTTer | Out-Null
-          Copy-Item -Recurse build/OTTer_artefacts/Release/VST3/OTTer.vst3 package/OTTer/OTTer.vst3
-          Copy-Item build/OTTer_artefacts/Release/Standalone/OTTer.exe package/OTTer/OTTer.exe
+          Copy-Item -Recurse build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3 package/OTTer/PEPPY OTTer.vst3
+          Copy-Item build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.exe package/OTTer/PEPPY OTTer.exe
           Compress-Archive -Path package/OTTer -DestinationPath "OTTer-v$version-Windows-x64.zip"
           Get-FileHash "OTTer-v$version-Windows-x64.zip" -Algorithm SHA256
 
       - uses: actions/upload-artifact@v4
         with:
           name: OTTer-VST3-windows
-          path: build/OTTer_artefacts/Release/VST3/OTTer.vst3
+          path: build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3
 
       - uses: actions/upload-artifact@v4
         with:
@@ -63,23 +63,23 @@ jobs:
       - name: DSP checks
         run: |
           ./build/OTTerTests_artefacts/Release/OTTerTests
-          ./build/OTTerTests_artefacts/Release/OTTerTests --validate-vst "$PWD/build/OTTer_artefacts/Release/VST3/OTTer.vst3"
+          ./build/OTTerTests_artefacts/Release/OTTerTests --validate-vst "$PWD/build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3"
 
       - name: Ad-hoc sign
         run: |
-          lipo -info build/OTTer_artefacts/Release/VST3/OTTer.vst3/Contents/MacOS/OTTer
-          lipo -info build/OTTer_artefacts/Release/Standalone/OTTer.app/Contents/MacOS/OTTer
-          codesign --force --deep --sign - build/OTTer_artefacts/Release/VST3/OTTer.vst3
-          codesign --force --deep --sign - build/OTTer_artefacts/Release/Standalone/OTTer.app
-          codesign --verify --deep --strict build/OTTer_artefacts/Release/VST3/OTTer.vst3
-          codesign --verify --deep --strict build/OTTer_artefacts/Release/Standalone/OTTer.app
+          lipo -info build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3/Contents/MacOS/PEPPY OTTer
+          lipo -info build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.app/Contents/MacOS/PEPPY OTTer
+          codesign --force --deep --sign - build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3
+          codesign --force --deep --sign - build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.app
+          codesign --verify --deep --strict build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3
+          codesign --verify --deep --strict build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.app
 
       - name: Package
         run: |
           version=$(sed -n 's/^project(OTTer VERSION \([0-9.]*\)).*/\1/p' CMakeLists.txt)
           mkdir -p package/OTTer
-          cp -R build/OTTer_artefacts/Release/VST3/OTTer.vst3 package/OTTer/OTTer.vst3
-          cp -R build/OTTer_artefacts/Release/Standalone/OTTer.app package/OTTer/OTTer.app
+          cp -R build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3 package/OTTer/PEPPY OTTer.vst3
+          cp -R build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.app package/OTTer/PEPPY OTTer.app
           ditto -c -k --sequesterRsrc --keepParent package/OTTer "OTTer-v$version-macOS-Universal.zip"
           shasum -a 256 "OTTer-v$version-macOS-Universal.zip"
 

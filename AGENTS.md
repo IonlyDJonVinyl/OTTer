@@ -1,6 +1,6 @@
-# AGENTS.md: working on OTTer
+﻿# AGENTS.md: working on OTTer
 
-Instructions for any coding agent (Codex, Claude Code, …) picking up this repo.
+Instructions for any coding agent (Codex, Claude Code, â€¦) picking up this repo.
 Read this file, then `docs/ROADMAP.md` (what is done and what is next), then `docs/BRIEF.md` (the full product brief).
 
 ## What this is
@@ -9,13 +9,13 @@ Its motto: "Over The Top. Under Control." The product goal and all requirements 
 
 ## Build
 - JUCE 8.0.4 is a git submodule at `JUCE/`. After cloning, run `git submodule update --init --recursive`.
-- **Windows (local):** run `build.bat` for everything, or `build.bat OTTerTests` for the tests only. It needs Visual Studio with C++ tools, CMake ≥ 3.22 and Ninja. Output goes to `build/`.
+- **Windows (local):** run `build.bat` for everything, or `build.bat OTTerTests` for the tests only. It needs Visual Studio with C++ tools, CMake â‰¥ 3.22 and Ninja. Output goes to `build/`.
 - **Any platform:**
   ```
   cmake -B build -DCMAKE_BUILD_TYPE=Release
   cmake --build build --config Release
   ```
-- **Artefacts:** `build/OTTer_artefacts/Release/VST3/OTTer.vst3` and `.../Standalone/OTTer.exe`.
+- **Artefacts:** `build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3` and `.../Standalone/PEPPY OTTer.exe`.
 - **CI:** `.github/workflows/ci.yml` builds on windows-latest, runs the DSP checks and uploads the VST3.
 
 ## Test (always, before committing)
@@ -55,11 +55,11 @@ Its motto: "Over The Top. Under Control." The product goal and all requirements 
 
 ## Current state (keep this short; details in docs/ROADMAP.md)
 - **Working and tested:**
-  - linear-phase FIR crossovers (HQ 4095 taps, Lite 1023) with exact reconstruction (MID = delayed input − LOW − HIGH)
+  - linear-phase FIR crossovers (HQ 4095 taps, Lite 1023) with exact reconstruction (MID = delayed input âˆ’ LOW âˆ’ HIGH)
   - LR4 "Classic" mode
   - up/down band compressor, auto gain (1 s RMS), M/S, delta, soft clipper, presets, Certified Otter Mode
   - **"OTT Model" dynamics engine** (default; `Source/dsp/OttModel.h`): an independent C++ port of Faust `co.xfer_ott` (MIT). 1.0 projects migrate to "Legacy (v1.0)".
   - Measured against the real OTT 1.37 via `OTTerTests --vs-ott` (`docs/measurements/`).
-  - Scalable window (60–250 %).
+  - Scalable window (60â€“250 %).
   - 57 checks
-- **Not yet done:** everything in `docs/BRIEF.md` phases 1–23 beyond that. Start at the first unchecked item in `docs/ROADMAP.md`.
+- **Not yet done:** everything in `docs/BRIEF.md` phases 1â€“23 beyond that. Start at the first unchecked item in `docs/ROADMAP.md`.

@@ -1,4 +1,4 @@
-// Offline checks for OTTer's DSP. Run: OTTerTests.exe  (exit code 0 = all passed)
+﻿// Offline checks for OTTer's DSP. Run: OTTerTests.exe  (exit code 0 = all passed)
 #include <juce_audio_utils/juce_audio_utils.h>
 #include "../Source/PluginProcessor.h"
 #include "FirHighProbe.h"
@@ -3670,10 +3670,11 @@ int main (int argc, char** argv)
     {
         OTTerProcessor q;
         q.prepareToPlay (sr, 512);
-        int w2 = 0, h2 = 0;
+        int w2 = 0, h2 = 0, w0 = 0, h0 = 0;
         {
             std::unique_ptr<AudioProcessorEditor> ed (q.createEditor());
-            ed->setSize (ed->getWidth() * 2, ed->getHeight() * 2);
+            w0 = ed->getWidth(); h0 = ed->getHeight();
+            ed->setSize (w0 * 2, h0 * 2);
         }
         MemoryBlock mb;
         q.getStateInformation (mb);
@@ -3683,7 +3684,7 @@ int main (int argc, char** argv)
             std::unique_ptr<AudioProcessorEditor> ed (r.createEditor());
             w2 = ed->getWidth(); h2 = ed->getHeight();
         }
-        check (w2 == 2 * 664 && h2 == 2 * 618, "UI scale is saved and restored", String (w2) + " x " + String (h2));
+        check (w0 > 0 && h0 > 0 && w2 == 2 * w0 && h2 == 2 * h0, "UI scale is saved and restored", String (w2) + " x " + String (h2));
     }
 
     releaseChecks();

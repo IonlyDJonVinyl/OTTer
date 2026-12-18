@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 #include "ui/OtterLookAndFeel.h"
@@ -71,7 +71,7 @@ public:
 
     void resized() override;
 
-    static constexpr float minScale = 0.6f, maxScale = 2.5f;
+    static constexpr float minScale = 0.6f, maxScale = 2.5f, defaultScale = 0.76f;
 
 private:
     void applyScale (float scale);

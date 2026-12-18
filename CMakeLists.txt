@@ -1,5 +1,5 @@
-cmake_minimum_required(VERSION 3.22)
-project(OTTer VERSION 1.1.2)
+﻿cmake_minimum_required(VERSION 3.22)
+project(OTTer VERSION 1.1.3)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -11,7 +11,7 @@ juce_add_plugin(OTTer
     PLUGIN_MANUFACTURER_CODE Ottr
     PLUGIN_CODE Ot3r
     FORMATS VST3 Standalone
-    PRODUCT_NAME "OTTer"
+    PRODUCT_NAME "PEPPY OTTer"
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE
