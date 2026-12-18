@@ -32,8 +32,8 @@ jobs:
         run: |
           $version = ([regex]::Match((Get-Content CMakeLists.txt -Raw), 'project\(OTTer VERSION ([0-9.]+)')).Groups[1].Value
           New-Item -ItemType Directory -Force -Path package/OTTer | Out-Null
-          Copy-Item -Recurse build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3 package/OTTer/PEPPY OTTer.vst3
-          Copy-Item build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.exe package/OTTer/PEPPY OTTer.exe
+          Copy-Item -Recurse "build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3" "package/OTTer/PEPPY OTTer.vst3"
+          Copy-Item "build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.exe" "package/OTTer/PEPPY OTTer.exe"
           Compress-Archive -Path package/OTTer -DestinationPath "OTTer-v$version-Windows-x64.zip"
           Get-FileHash "OTTer-v$version-Windows-x64.zip" -Algorithm SHA256
 
