@@ -1,0 +1,158 @@
+name: Build
+
+# Builds PEPPY OTTer from the PRIVATE repo IonlyDJonVinyl/OTTer-source.
+# Only the finished plug-ins end up here; the source code never does.
+# Read AGENTS.md before changing anything in this file.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch, tag or commit in OTTer-source to build"
+        required: true
+        default: main
+      publish:
+        description: "Publish a public release v<version> with the Windows and Mac zips"
+        type: boolean
+        default: false
+      notes:
+        description: "Release notes (only used when publish is on)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Get private source
+        uses: actions/checkout@v4
+        with:
+          repository: IonlyDJonVinyl/OTTer-source
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.OTTER_SOURCE_KEY }}
+          persist-credentials: false
+          submodules: recursive
+          path: src
+
+      - name: Configure
+        working-directory: src
+        run: cmake -B build -A x64
+
+      - name: Build tests + VST3 + Standalone
+        working-directory: src
+        run: cmake --build build --config Release --target OTTerTests OTTer_VST3 OTTer_Standalone --parallel
+
+      - name: DSP checks
+        working-directory: src
+        run: |
+          $exe = Get-ChildItem -Recurse build -Filter OTTerTests.exe | Select-Object -First 1
+          & $exe.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $exe.FullName --validate-vst (Resolve-Path "build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3").Path
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $version = ([regex]::Match((Get-Content src/CMakeLists.txt -Raw), 'project\(OTTer VERSION ([0-9.]+)')).Groups[1].Value
+          New-Item -ItemType Directory -Force -Path package/OTTer | Out-Null
+          Copy-Item -Recurse "src/build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3" "package/OTTer/PEPPY OTTer.vst3"
+          Copy-Item "src/build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.exe" "package/OTTer/PEPPY OTTer.exe"
+          Compress-Archive -Path package/OTTer -DestinationPath "OTTer-v$version-Windows-x64.zip"
+          Get-FileHash "OTTer-v$version-Windows-x64.zip" -Algorithm SHA256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OTTer-Windows-x64
+          path: OTTer-v*-Windows-x64.zip
+          if-no-files-found: error
+
+  macos:
+    runs-on: macos-15
+    env:
+      # No source lines in public compiler messages.
+      CXXFLAGS: -fno-caret-diagnostics
+      CFLAGS: -fno-caret-diagnostics
+    steps:
+      - name: Get private source
+        uses: actions/checkout@v4
+        with:
+          repository: IonlyDJonVinyl/OTTer-source
+          ref: ${{ inputs.ref }}
+          ssh-key: ${{ secrets.OTTER_SOURCE_KEY }}
+          persist-credentials: false
+          submodules: recursive
+          path: src
+
+      - name: Configure
+        working-directory: src
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64"
+
+      - name: Build tests + VST3 + Standalone
+        working-directory: src
+        run: cmake --build build --target OTTerTests OTTer_VST3 OTTer_Standalone --parallel 3
+
+      - name: DSP checks
+        working-directory: src
+        run: |
+          ./build/OTTerTests_artefacts/Release/OTTerTests
+          ./build/OTTerTests_artefacts/Release/OTTerTests --validate-vst "$PWD/build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3"
+
+      - name: Ad-hoc sign
+        working-directory: src
+        run: |
+          codesign --force --deep --sign - "build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3"
+          codesign --force --deep --sign - "build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.app"
+          codesign --verify --deep --strict "build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3"
+          codesign --verify --deep --strict "build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.app"
+
+      - name: Package
+        run: |
+          version=$(sed -n 's/^project(OTTer VERSION \([0-9.]*\)).*/\1/p' src/CMakeLists.txt)
+          mkdir -p package/OTTer
+          cp -R "src/build/OTTer_artefacts/Release/VST3/PEPPY OTTer.vst3" "package/OTTer/PEPPY OTTer.vst3"
+          cp -R "src/build/OTTer_artefacts/Release/Standalone/PEPPY OTTer.app" "package/OTTer/PEPPY OTTer.app"
+          ditto -c -k --sequesterRsrc --keepParent package/OTTer "OTTer-v$version-macOS-Universal.zip"
+          shasum -a 256 "OTTer-v$version-macOS-Universal.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OTTer-macOS-Universal
+          path: OTTer-v*-macOS-Universal.zip
+          if-no-files-found: error
+
+  release:
+    if: ${{ inputs.publish }}
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          cd dist
+          version=$(ls OTTer-v*-Windows-x64.zip | sed -n 's/^OTTer-v\(.*\)-Windows-x64\.zip$/\1/p')
+          test -n "$version"
+          test -f "OTTer-v$version-macOS-Universal.zip"
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release v$version already exists. Raise the version in OTTer-source first."; exit 1
+          fi
+          sha256sum OTTer-v*.zip > SHA256SUMS.txt
+          gh release create "v$version" OTTer-v*.zip SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target main \
+            --title "PEPPY OTTer v$version" --notes "${NOTES:-PEPPY OTTer v$version}"
