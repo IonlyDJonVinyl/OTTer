@@ -32,5 +32,8 @@ Read all of this before you touch this repo. It is short on purpose. Follow it e
 ## Changing this repo itself
 Only the workflow, this guide and README should ever change. Keep the commit small, explain it, and end the commit message with the attribution line your instructions give. Never force-push.
 
-## Other PEPPY plug-ins
-They follow the same pattern once moved: a public repo under the name the updater uses (only builds and releases) plus a private `<name>-source` repo. Check that plug-in's own guide; do not assume.
+## The other PEPPY plug-ins
+All follow this pattern: a public repo under the name the updater uses (only builds and releases) plus private source.
+OTTer -> OTTer-source; Onyx -> Onyx-source; TapeStop9000 -> TapeStop9000-source;
+PEPPY-Essentials, PEPPYPHAT, PEPPY-Parametric-EQ-2, PEPPY-Red-Overdrive -> peppy-plugins-source (one private repo, one folder each).
+Each public repo has its own AGENTS.md; read that one, do not assume.
